@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { decodeTrackRows } from "./track-rows.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,8 +26,7 @@ function labelBlock(label) {
 }
 
 function trackRows(circuit) {
-  return [...labelBlock(`Circuit${circuit}TrackAscii`).matchAll(/fcc\s+"([.#]+)"/g)]
-    .map((match) => match[1]);
+  return decodeTrackRows(labelBlock(`Circuit${circuit}TrackBits`));
 }
 
 function numericValues(label, directive) {
@@ -84,11 +84,11 @@ const finishTopRows = numericValues("CircuitFinishTopRow", "fcb");
 const finishBottomRows = numericValues("CircuitFinishBottomRow", "fcb");
 const gateRadiusX = numericConstant("PLAYER_GATE_RADIUS_X");
 const gateRadiusY = numericConstant("PLAYER_GATE_RADIUS_Y");
+const finishGateRadiusX = numericConstant("PLAYER_FINISH_GATE_RADIUS_X");
 const waypointColor = "#5ee7ff";
 const startXsByCircuit = Array.from({ length: circuitCount }, (_, index) => (
   numericValues(`Circuit${index + 1}CarStartX`, "fdb").map((value) => value / 8)
 ));
-const startYs = numericValues("CarStartY", "fdb").map((value) => value / 8);
 const startColors = ["#ffd84a", "#ff5151", "#51a8ff", "#57db79"];
 const svg = [];
 
@@ -106,9 +106,24 @@ for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
   const mapY = panelY + 34;
   const rows = trackRows(circuit);
   const startXs = startXsByCircuit[circuit - 1];
+  const startYs = numericValues(
+    circuit === 1 ? "Circuit1CarStartY" : "CircuitShiftedCarStartY",
+    "fdb",
+  ).map((value) => value / 8);
 
   if (rows.length !== 22 || rows.some((trackRow) => trackRow.length !== 40)) {
     throw new Error(`Circuit ${circuit} is not a 40x22 map`);
+  }
+  const roadCells = rows.flatMap((trackRow, y) => (
+    [...trackRow].flatMap((cell, x) => (cell === "#" ? [[x, y]] : []))
+  ));
+  const roadXs = roadCells.map(([x]) => x);
+  const roadYs = roadCells.map(([, y]) => y);
+  const roadCenterX = (Math.min(...roadXs) + Math.max(...roadXs) + 1) * 4;
+  const roadCenterY = (Math.min(...roadYs) + Math.max(...roadYs) + 1) * 4;
+  if (Math.abs(roadCenterX - trackWidth / 2) > 4
+    || Math.abs(roadCenterY - trackHeight / 2) > 4) {
+    throw new Error(`Circuit ${circuit} road bounds are not centred in the playfield`);
   }
 
   const finishColumn = finishColumns[circuit - 1];
@@ -178,13 +193,13 @@ for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
 
   if (circuit === 7) {
     for (let rampX = 144; rampX < 176; rampX += 8) {
-      svg.push(`<polygon points="${mapX + rampX},${mapY + 64} ${mapX + rampX + 4},${mapY + 56} ${mapX + rampX + 8},${mapY + 64}" fill="#f6d548"/>`);
-      svg.push(`<polygon points="${mapX + rampX},${mapY + 96} ${mapX + rampX + 4},${mapY + 104} ${mapX + rampX + 8},${mapY + 96}" fill="#f6d548"/>`);
+      svg.push(`<polygon points="${mapX + rampX},${mapY + 72} ${mapX + rampX + 4},${mapY + 64} ${mapX + rampX + 8},${mapY + 72}" fill="#f6d548"/>`);
+      svg.push(`<polygon points="${mapX + rampX},${mapY + 104} ${mapX + rampX + 4},${mapY + 112} ${mapX + rampX + 8},${mapY + 104}" fill="#f6d548"/>`);
     }
   }
   if (circuit === 8) {
-    svg.push(`<polygon points="${mapX + 168},${mapY + 56} ${mapX + 160},${mapY + 68} ${mapX + 168},${mapY + 80}" fill="#f6d548"/>`);
-    svg.push(`<polygon points="${mapX + 184},${mapY + 56} ${mapX + 192},${mapY + 68} ${mapX + 184},${mapY + 80}" fill="#f6d548"/>`);
+    svg.push(`<polygon points="${mapX + 176},${mapY + 64} ${mapX + 168},${mapY + 76} ${mapX + 176},${mapY + 88}" fill="#f6d548"/>`);
+    svg.push(`<polygon points="${mapX + 192},${mapY + 64} ${mapX + 200},${mapY + 76} ${mapX + 192},${mapY + 88}" fill="#f6d548"/>`);
   }
 
   const waypointXs = numericValues(`Circuit${circuit}AiWaypointX`, "fdb");
@@ -199,7 +214,8 @@ for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
   for (let gate = 0; gate < gateXs.length; gate += 1) {
     const gateX = mapX + gateXs[gate];
     const gateY = mapY + gateYs[gate];
-    svg.push(`<rect x="${gateX - gateRadiusX}" y="${gateY - gateRadiusY}" width="${gateRadiusX * 2}" height="${gateRadiusY * 2}" fill="#ffcf4a" fill-opacity="0.08" stroke="#ffcf4a" stroke-width="1" stroke-dasharray="2 2"/>`);
+    const radiusX = gate === gateXs.length - 1 ? finishGateRadiusX : gateRadiusX;
+    svg.push(`<rect x="${gateX - radiusX}" y="${gateY - gateRadiusY}" width="${radiusX * 2}" height="${gateRadiusY * 2}" fill="#ffcf4a" fill-opacity="0.08" stroke="#ffcf4a" stroke-width="1" stroke-dasharray="2 2"/>`);
     svg.push(`<circle cx="${gateX}" cy="${gateY}" r="7" fill="#111b21" stroke="#ffcf4a" stroke-width="1.2"/>`);
     svg.push(`<text x="${gateX}" y="${gateY + 3.5}" text-anchor="middle" fill="#ffdf72" font-family="system-ui,sans-serif" font-size="9" font-weight="700">${gate}</text>`);
   }

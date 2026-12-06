@@ -6,6 +6,16 @@ LoadSelectedTrack:
         ; Resolve the selected circuit's authored map and drone racing line.
         lda     TrackIndex
         lsla
+        lsla
+        ldx     #CircuitPalettes
+        leax    a,x
+        ldd     ,x
+        std     SelectedGrassColor
+        ldd     2,x
+        std     SelectedCurbColor
+
+        lda     TrackIndex
+        lsla
         sta     TrackDataOffset
 
         ldb     TrackDataOffset
@@ -47,17 +57,16 @@ LoadSelectedTrack:
 
         ldx     SelectedTrackPointer
         ldu     #ActiveTrackMap
-        ldy     #TRACK_CELL_COUNT
+        ldy     #TRACK_CELL_COUNT/8
 LoadSelectedTrackNext:
-        lda     ,x+
-        cmpa    #'#'
-        beq     LoadSelectedTrackRoad
-        lda     #TRACK_TILE_BLOCKED
-        bra     LoadSelectedTrackStore
-LoadSelectedTrackRoad:
-        lda     #TRACK_TILE_DRIVABLE
-LoadSelectedTrackStore:
-        sta     ,u+
+        ldb     ,x+
+        lda     #8
+LoadSelectedTrackBit:
+        clr     ,u
+        lslb
+        rol     ,u+
+        deca
+        bne     LoadSelectedTrackBit
         leay    -1,y
         bne     LoadSelectedTrackNext
         rts

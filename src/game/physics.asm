@@ -12,21 +12,50 @@ InitRaceClearHelicopterDrawn:
         decb
         bne     InitRaceClearHelicopterDrawn
         clr     PlayerGateIndex
+        clr     PlayerGateIndex+1
         lda     #PLAYER_GATE_COUNT-1
         sta     PlayerGateZone
+        sta     PlayerGateZone+1
         clr     PlayerGateProbe
-        clr     RaceWarningActive
+        clr     PlayerWrongDirectionCount
+        clr     PlayerWrongDirectionCount+1
+        lda     #PLAYER_GATE_NO_ZONE
+        sta     PlayerWrongDirectionGate
+        sta     PlayerWrongDirectionGate+1
+        clr     WarningDrivers
+        clr     PlayerWarningTimer
+        clr     PlayerWarningTimer+1
         clr     RaceStartSignalState
         clr     RaceStartSignalVisible
         clr     RacePosition
+        clr     RacePosition+1
         inc     RacePosition
+        inc     RacePosition+1
+        clr     RaceFinishCount
+        clr     PlayerLapTime
+        clr     PlayerLapTime+1
+        clr     PlayerLapTime+2
+        clr     PlayerLapTime+3
+        clr     RaceBestLapTime
+        clr     RaceBestLapTime+1
+        clr     RaceBestLapTime+2
+        clr     RaceBestLapTime+3
         clr     RacePhase
         lda     #RACE_COUNTDOWN_FRAMES
         sta     RaceCountdown
         lda     #RACE_TIME_SECONDS
         sta     RaceTimeSeconds
-        lda     #GAME_FRAMES_PER_SECOND
+        lda     #RACE_UPDATES_PER_SECOND
         sta     RaceTimeFrames
+
+        clr     SurfaceFeedbackNext
+        ldx     #SurfaceFeedbackTimer
+        ldb     #SURFACE_FEEDBACK_COUNT
+        clra
+InitRaceClearSurfaceFeedback:
+        sta     ,x+
+        decb
+        bne     InitRaceClearSurfaceFeedback
 
         ldb     TrackIndex
         lslb
@@ -40,8 +69,11 @@ InitRaceCopyX:
         leay    -1,y
         bne     InitRaceCopyX
 
+        ldb     TrackIndex
+        lslb
+        ldx     #CircuitCarStartYPointers
+        ldu     b,x
         ldx     #CarYFixed
-        ldu     #CarStartY
         ldy     #CAR_COUNT
 InitRaceCopyY:
         ldd     ,u++
@@ -108,72 +140,82 @@ InitRaceClearRecoveryState:
 ; Digital steering retains the original cabinet rhythm: throttle builds speed,
 ; releasing it coasts, Down brakes hard, and the wheel remains responsive.
 UpdatePlayerControls:
-        lda     RacePhase
-        cmpa    #RACE_PHASE_ACTIVE
+        tst     HumanCount
+        beq     UpdateDriversDone
+        ldy     #0
+        ldx     #Input_Held
+        jsr     DriveHumanCar
+        lda     HumanCount
+        cmpa    #2
+        blo     UpdateDriversDone
+        ldy     #1
+        ldx     #PlayerTwoHeld
+        bra     DriveHumanCar
+UpdateDriversDone:
+        rts
+; Y selects the car, X points at its direction/action pair.
+DriveHumanCar:
+        tst     CarFinished,y
         lbne    UpdatePlayerControlsDone
-        tst     CarFinished
+        tst     CarFinishTimer,y
         lbne    UpdatePlayerControlsDone
-        tst     CarFinishTimer
+        tst     PlayerCrashState,y
         lbne    UpdatePlayerControlsDone
-        tst     AttractMode
-        lbne    UpdatePlayerControlsDone
-        tst     PlayerCrashState
-        lbne    UpdatePlayerControlsDone
-        tst     CarAirTimer
+        tst     CarAirTimer,y
         lbne    UpdatePlayerControlsDone
 
-        lda     Dpad_Held
+        lda     ,x
         bita    #DPAD_DOWN_MASK
         beq     UpdatePlayerThrottle
-        lda     CarSpeed
+        lda     CarSpeed,y
         suba    #3
         bcc     UpdatePlayerStoreBrake
         clra
 UpdatePlayerStoreBrake:
-        sta     CarSpeed
+        sta     CarSpeed,y
         bra     UpdatePlayerSteering
 
 UpdatePlayerThrottle:
-        lda     Action_Held
+        lda     1,x
         bita    #ACTION_THROTTLE_MASK
         beq     UpdatePlayerCoast
-        lda     CarSpeed
+        lda     CarSpeed,y
         cmpa    #CAR_MAX_SPEED
         bhs     UpdatePlayerSteering
         inca
-        sta     CarSpeed
+        sta     CarSpeed,y
         bra     UpdatePlayerSteering
 
 UpdatePlayerCoast:
         lda     FrameCounter
         anda    #$03
         bne     UpdatePlayerSteering
-        tst     CarSpeed
+        tst     CarSpeed,y
         beq     UpdatePlayerSteering
-        dec     CarSpeed
+        dec     CarSpeed,y
 
 UpdatePlayerSteering:
         lda     FrameCounter
         bita    #$01
         bne     UpdatePlayerControlsDone
-        lda     CarSpeed
+        lda     CarSpeed,y
         cmpa    #4
         blo     UpdatePlayerControlsDone
-        lda     Dpad_Held
+        lda     ,x
         bita    #DPAD_LEFT_MASK
         beq     UpdatePlayerSteerRight
-        dec     CarHeading
-        lda     CarHeading
+        dec     CarHeading,y
+        lda     CarHeading,y
         anda    #$0F
-        sta     CarHeading
+        sta     CarHeading,y
 UpdatePlayerSteerRight:
-        lda     Dpad_Held
+        lda     ,x
         bita    #DPAD_RIGHT_MASK
         beq     UpdatePlayerControlsDone
-        inc     CarHeading
-        lda     CarHeading
+        inc     CarHeading,y
+        lda     CarHeading,y
         anda    #$0F
-        sta     CarHeading
+        sta     CarHeading,y
 UpdatePlayerControlsDone:
         rts
 
@@ -191,8 +233,28 @@ UpdateRacePhysicsSkip:
         lda     CurrentCar
         cmpa    #CAR_COUNT
         blo     UpdateRacePhysicsNext
+        clr     CurrentCar
+UpdateHumanProgress:
+        ldb     CurrentCar
+        cmpb    HumanCount
+        bhs     UpdateHumanPositions
+        clra
+        tfr     d,y
         jsr     UpdatePlayerLap
-        jmp     UpdateRacePosition
+        inc     CurrentCar
+        bra     UpdateHumanProgress
+UpdateHumanPositions:
+        clr     CurrentCar
+UpdateHumanPositionNext:
+        ldb     CurrentCar
+        clra
+        tfr     d,y
+        jsr     UpdateRacePosition
+        inc     CurrentCar
+        lda     CurrentCar
+        cmpa    HumanCount
+        blo     UpdateHumanPositionNext
+        rts
 
 MoveCurrentCar:
         ; Resolve the car's word slots once and keep a rollback copy.
@@ -397,8 +459,8 @@ MoveCurrentCarCarImpactStoreSpeed:
 MoveCurrentCarDone:
         rts
 
-; Count down a straight post-finish coast after movement. The player ends the
-; heat only when this reaches zero; drone finishers stop independently.
+; Count down a straight presentation coast after a recorded finish. Race-end
+; timing is based on the final-lap crossing, not on this visual delay.
 TickCurrentCarFinishCoast:
         ldb     CurrentCar
         ldx     #CarFinishTimer
@@ -411,11 +473,30 @@ TickCurrentCarFinishCoast:
         sta     b,x
         ldx     #CarSpeed
         clr     b,x
-        tst     CurrentCar
-        bne     TickCurrentCarFinishCoastDone
+TickCurrentCarFinishCoastDone:
+        rts
+
+; Record human places on crossing. Solo ends on P1's finish. Multiplayer
+; and attract heats continue until the third finisher.
+RecordCurrentCarFinish:
+        inc     RaceFinishCount
+        ldb     CurrentCar
+        cmpb    HumanCount
+        bhs     RecordCurrentCarFinishCheckEnd
+        ldx     #RacePosition
+        lda     RaceFinishCount
+        sta     b,x
+        lda     HumanCount
+        cmpa    #1
+        beq     RecordCurrentCarFinishEndRace
+RecordCurrentCarFinishCheckEnd:
+        lda     RaceFinishCount
+        cmpa    #RACE_FINISHERS_TO_END
+        blo     RecordCurrentCarFinishDone
+RecordCurrentCarFinishEndRace:
         lda     #RACE_PHASE_FINISHED
         sta     RacePhase
-TickCurrentCarFinishCoastDone:
+RecordCurrentCarFinishDone:
         rts
 
 RollbackCurrentCarPosition:
@@ -469,8 +550,17 @@ PointCurrentCarAwayFromTrackBorderFallback:
 
 ; Authored recovery coordinates and headings provide deterministic centreline
 ; landings instead of preserving an edge-of-road gate crossing.
+; U is twice the current car index for 16-bit arrays.
+HumanWordOffset:
+        clra
+        ldb     CurrentCar
+        lslb
+        tfr     d,u
+        rts
+
 StorePlayerSafePosition:
-        ldb     PlayerGateIndex
+        jsr     HumanWordOffset
+        ldb     PlayerGateIndex,y
         lslb
         ldx     SelectedPlayerRecoveryXPointer
         ldd     b,x
@@ -480,9 +570,9 @@ StorePlayerSafePosition:
         rola
         lslb
         rola
-        std     PlayerSafeX
+        std     PlayerSafeX,u
 
-        ldb     PlayerGateIndex
+        ldb     PlayerGateIndex,y
         ldx     SelectedPlayerRecoveryYPointer
         lda     b,x
         tfr     a,b
@@ -493,19 +583,19 @@ StorePlayerSafePosition:
         rola
         lslb
         rola
-        std     PlayerSafeY
-        ldb     PlayerGateIndex
+        std     PlayerSafeY,u
+        ldb     PlayerGateIndex,y
         ldx     SelectedPlayerGateHeadingPointer
         lda     b,x
-        sta     PlayerSafeHeading
-        lda     CarLayer
-        sta     PlayerSafeLayer
+        sta     PlayerSafeHeading,y
+        lda     CarLayer,y
+        sta     PlayerSafeLayer,y
         rts
 
-; Only a top-band (HUD speed 7) wall impact burns at its last complete on-road
-; footprint. A separate helicopter then enters from the farther screen edge,
-; picks up the car, carries it to its latest centreline point, and exits by the
-; nearer edge.
+; Only an internal-speed 61-63 wall impact (the upper HUD-speed-7 range) burns
+; at its last complete on-road footprint. A separate helicopter then enters
+; from the farther screen edge, picks up the car, carries it to its latest
+; centreline point, and exits by the nearer edge.
 StartCurrentCarCrashRecovery:
         ; Signed velocity can wrap an unsigned coordinate through $FFFF at the
         ; top or left screen edge. Never animate from an off-screen address:
@@ -803,16 +893,18 @@ FinishCurrentCarCrashRecovery:
         clr     b,x
 
         ; Only the human car participates in directional gate latching.
-        tst     CurrentCar
-        bne     FinishCurrentCarCrashGrace
+        cmpb    HumanCount
+        bhs     FinishCurrentCarCrashGrace
+        clra
+        tfr     d,y
         ; The landing point belongs to the gate immediately before the next
         ; expected gate. Keep it latched so landing does not look like a miss.
-        lda     PlayerGateIndex
+        lda     PlayerGateIndex,y
         bne     FinishCurrentCarCrashPreviousGate
         lda     #PLAYER_GATE_COUNT
 FinishCurrentCarCrashPreviousGate:
         deca
-        sta     PlayerGateZone
+        sta     PlayerGateZone,y
 FinishCurrentCarCrashGrace:
         ldb     CurrentCar
         ldx     #CarCollisionGrace
@@ -1320,6 +1412,9 @@ CheckCurrentCarCarsNext:
         beq     CheckCurrentCarCarsSkip
 
         ldb     CollisionOther
+        ldx     #CarFinished
+        tst     b,x
+        bne     CheckCurrentCarCarsSkip
         ldx     #CarCollisionGrace
         tst     b,x
         bne     CheckCurrentCarCarsSkip
@@ -1388,13 +1483,14 @@ UpdatePlayerLap:
         lbne    UpdatePlayerLapDone
         tst     AttractMode
         lbne    UpdatePlayerLapDone
-        tst     PlayerCrashState
+        tst     CarFinished,y
         lbne    UpdatePlayerLapDone
-        tst     CarAirTimer
+        tst     PlayerCrashState,y
         lbne    UpdatePlayerLapDone
-        tst     CarFinishTimer
+        tst     CarAirTimer,y
         lbne    UpdatePlayerLapDone
-        clr     CurrentCar
+        tst     CarFinishTimer,y
+        lbne    UpdatePlayerLapDone
         ; Low-speed wall contact may intentionally leave one corner off-road.
         ; Do not award a gate until the complete footprint is back on asphalt.
         jsr     CheckCurrentCarTrack
@@ -1406,21 +1502,21 @@ UpdatePlayerLap:
         ; A gate can sit directly on a sharp corner. Let the player adopt its
         ; authored forward heading anywhere inside the zone, and report a
         ; wrong-way crossing only after leaving it without acceptance.
-        ldb     PlayerGateZone
-        cmpb    PlayerGateIndex
+        ldb     PlayerGateZone,y
+        cmpb    PlayerGateIndex,y
         lbeq    UpdatePlayerGateLeaveWrongDirection
 
         ; Leaving the most recently accepted gate must still be forward. This
         ; catches a U-turn made inside the zone before it can reach an older
         ; checkpoint through an undivided branch.
-        lda     PlayerGateIndex
+        lda     PlayerGateIndex,y
         bne     UpdatePlayerGateLeavePreviousReady
         lda     #PLAYER_GATE_COUNT
 UpdatePlayerGateLeavePreviousReady:
         deca
-        cmpa    PlayerGateZone
+        cmpa    PlayerGateZone,y
         bne     UpdatePlayerGateLeaveCheckRecross
-        ldb     PlayerGateZone
+        ldb     PlayerGateZone,y
         jsr     CheckPlayerGateDirectionByIndex
         lbcc    UpdatePlayerGateLeaveWrongDirection
         bra     UpdatePlayerGateClearZone
@@ -1433,44 +1529,48 @@ UpdatePlayerGateLeaveCheckRecross:
         ldb     TrackIndex
         ldx     #CircuitPlayerRecrossExpectedGate
         lda     b,x
-        cmpa    PlayerGateIndex
+        cmpa    PlayerGateIndex,y
         bne     UpdatePlayerGateClearZone
         ldx     #CircuitPlayerRecrossAllowedGate
         lda     b,x
-        cmpa    PlayerGateZone
+        cmpa    PlayerGateZone,y
         bne     UpdatePlayerGateClearZone
-        ldb     PlayerGateZone
+        ldb     PlayerGateZone,y
         jsr     CheckPlayerGateReverseDirectionByIndex
         bcs     UpdatePlayerGateClearZone
 UpdatePlayerGateLeaveWrongDirection:
+        ; Preserve the gate identity while clearing the occupancy latch. Entry
+        ; and exit checks for one gate must count as one wrong checkpoint.
+        ldb     PlayerGateZone,y
         lda     #PLAYER_GATE_NO_ZONE
-        sta     PlayerGateZone
-        lbra    UpdatePlayerGateWrongDirection
+        sta     PlayerGateZone,y
+        tfr     b,a
+        lbra    RecordPlayerGateWrongDirection
 UpdatePlayerGateClearZone:
         lda     #PLAYER_GATE_NO_ZONE
-        sta     PlayerGateZone
+        sta     PlayerGateZone,y
         lbra    UpdatePlayerLapDone
 
 UpdatePlayerGateInside:
-        cmpa    PlayerGateZone
+        cmpa    PlayerGateZone,y
         beq     UpdatePlayerGateHeld
-        sta     PlayerGateZone
-        cmpa    PlayerGateIndex
+        sta     PlayerGateZone,y
+        cmpa    PlayerGateIndex,y
         beq     UpdatePlayerGateCheckDirection
 
         ; The immediately previous gate is still occupied just after it is
         ; accepted.  Ignore it while moving forward, but a reverse re-entry is
         ; an unambiguous wrong-way signal.
-        lda     PlayerGateIndex
+        lda     PlayerGateIndex,y
         bne     UpdatePlayerGatePreviousReady
         lda     #PLAYER_GATE_COUNT
 UpdatePlayerGatePreviousReady:
         deca
-        cmpa    PlayerGateZone
+        cmpa    PlayerGateZone,y
         bne     UpdatePlayerGateCheckSkipped
-        ldb     PlayerGateZone
+        ldb     PlayerGateZone,y
         jsr     CheckPlayerGateDirectionByIndex
-        bcc     UpdatePlayerGateWrongDirection
+        lbcc    UpdatePlayerGateWrongDirection
         lbra    UpdatePlayerLapDone
 
 UpdatePlayerGateCheckSkipped:
@@ -1480,63 +1580,115 @@ UpdatePlayerGateCheckSkipped:
         ldb     TrackIndex
         ldx     #CircuitPlayerRecrossExpectedGate
         lda     b,x
-        cmpa    PlayerGateIndex
+        cmpa    PlayerGateIndex,y
         lbne    UpdatePlayerGateWrongDirection
         ldx     #CircuitPlayerRecrossAllowedGate
         lda     b,x
-        cmpa    PlayerGateZone
+        cmpa    PlayerGateZone,y
         lbne    UpdatePlayerGateWrongDirection
-        ldb     PlayerGateZone
+        ldb     PlayerGateZone,y
         jsr     CheckPlayerGateReverseDirectionByIndex
         lbcc    UpdatePlayerGateWrongDirection
         lbra    UpdatePlayerLapDone
 
 UpdatePlayerGateCheckDirection:
         jsr     CheckPlayerGateDirection
-        bcc     UpdatePlayerLapDone
+        lbcc    UpdatePlayerLapDone
         bra     UpdatePlayerGateAccepted
 
 UpdatePlayerGateHeld:
         ; Permit a checkpoint centred on a corner once the player adopts its
         ; legal exit direction, without flashing a warning on the approach.
-        cmpa    PlayerGateIndex
-        bne     UpdatePlayerLapDone
+        cmpa    PlayerGateIndex,y
+        lbne    UpdatePlayerLapDone
         jsr     CheckPlayerGateDirection
-        bcc     UpdatePlayerLapDone
+        lbcc    UpdatePlayerLapDone
 
 UpdatePlayerGateAccepted:
+        ; Any valid forward checkpoint breaks a consecutive wrong-way sequence.
+        clr     PlayerWrongDirectionCount,y
+        lda     #PLAYER_GATE_NO_ZONE
+        sta     PlayerWrongDirectionGate,y
         ; A passed gate becomes the player's next collision recovery point.
         ; The current position has already passed the complete road-footprint
         ; test in MoveCurrentCar.
         jsr     StorePlayerSafePosition
-        ldb     PlayerGateIndex
+        ldb     PlayerGateIndex,y
         ldx     #PlayerCheckpointProgress
         lda     b,x
-        sta     CarCheckpoint
-        inc     PlayerGateIndex
-        lda     PlayerGateIndex
+        sta     CarCheckpoint,y
+        inc     PlayerGateIndex,y
+        lda     PlayerGateIndex,y
         cmpa    #PLAYER_GATE_COUNT
         blo     UpdatePlayerLapDone
 
-        clr     PlayerGateIndex
-        inc     CarLap
-        lda     CarLap
+        clr     PlayerGateIndex,y
+        jsr     RecordPlayerLapTime
+        inc     CarLap,y
+        lda     CarLap,y
         cmpa    #RACE_LAPS
         blo     UpdatePlayerLapDone
         lda     #RACE_LAPS
-        sta     CarLap
+        sta     CarLap,y
         lda     #CAR_FINISH_COAST_FRAMES
-        sta     CarFinishTimer
+        sta     CarFinishTimer,y
+        jsr     CommitPlayerLapRecord
+        jsr     RecordCurrentCarFinish
         bra     UpdatePlayerLapDone
 
 UpdatePlayerGateWrongDirection:
+        lda     PlayerGateZone,y
+RecordPlayerGateWrongDirection:
+        cmpa    #PLAYER_GATE_NO_ZONE
+        beq     UpdatePlayerLapDone
+        cmpa    PlayerWrongDirectionGate,y
+        beq     UpdatePlayerLapDone
+        sta     PlayerWrongDirectionGate,y
+        inc     PlayerWrongDirectionCount,y
+        lda     PlayerWrongDirectionCount,y
+        cmpa    #WRONG_DIRECTION_CHECKPOINTS
+        blo     UpdatePlayerLapDone
+        ; Saturate the sequence so each further distinct wrong checkpoint can
+        ; refresh the warning without allowing the byte counter to wrap.
+        lda     #WRONG_DIRECTION_CHECKPOINTS
+        sta     PlayerWrongDirectionCount,y
         lda     #WRONG_DIRECTION_FRAMES
-        sta     RaceStatusTimer
-        lda     #1
-        sta     RaceWarningActive
-        ldu     #StatusWrongDirectionText
-        jsr     DrawRaceWarning
+        sta     PlayerWarningTimer,y
 UpdatePlayerLapDone:
+        rts
+
+; Keep a provisional best for this heat. It becomes record-eligible only if
+; the player completes lap three before the three-finisher or timeout ending.
+RecordPlayerLapTime:
+        jsr     HumanWordOffset
+        ldd     RaceBestLapTime,u
+        beq     RecordPlayerLapTimeStore
+        cmpd    PlayerLapTime,u
+        bls     RecordPlayerLapTimeReset
+RecordPlayerLapTimeStore:
+        ldd     PlayerLapTime,u
+        std     RaceBestLapTime,u
+RecordPlayerLapTimeReset:
+        clr     PlayerLapTime,u
+        clr     PlayerLapTime+1,u
+        rts
+
+; Called only from the player's final-lap path. A fourth-place interruption or
+; timeout never reaches here, so an unfinished heat cannot set a record.
+CommitPlayerLapRecord:
+        jsr     HumanWordOffset
+        ldb     TrackIndex
+        lslb
+        ldx     #CircuitLapRecords
+        leax    b,x
+        ldd     ,x
+        beq     CommitPlayerLapRecordStore
+        cmpd    RaceBestLapTime,u
+        bls     CommitPlayerLapRecordDone
+CommitPlayerLapRecordStore:
+        ldd     RaceBestLapTime,u
+        std     ,x
+CommitPlayerLapRecordDone:
         rts
 
 ; Return A = gate zone containing the player, or PLAYER_GATE_NO_ZONE.
@@ -1567,9 +1719,19 @@ CheckPlayerGateZone:
         comb
         addd    #1
 CheckPlayerGateZoneXPositive:
+        pshs    d
+        lda     PlayerGateProbe
+        cmpa    #PLAYER_GATE_COUNT-1
+        puls    d
+        bne     CheckPlayerGateZoneBroadX
+        cmpd    #PLAYER_FINISH_GATE_RADIUS_X
+        bhs     CheckPlayerGateZoneOutside
+        bra     CheckPlayerGateZoneCheckY
+CheckPlayerGateZoneBroadX:
         cmpd    #PLAYER_GATE_RADIUS_X
         bhs     CheckPlayerGateZoneOutside
 
+CheckPlayerGateZoneCheckY:
         ldb     PlayerGateProbe
         ldx     SelectedPlayerGateYPointer
         lda     b,x
@@ -1593,10 +1755,10 @@ CheckPlayerGateZoneOutside:
 ; Carry set when the car faces within three of the sixteen heading steps
 ; (67.5 degrees) of the active gate's authored forward direction.
 CheckPlayerGateDirection:
-        ldb     PlayerGateIndex
+        ldb     PlayerGateIndex,y
 CheckPlayerGateDirectionByIndex:
         ldx     SelectedPlayerGateHeadingPointer
-        lda     CarHeading
+        lda     CarHeading,y
         suba    b,x
         anda    #$0F
         bra     CheckPlayerGateDirectionDifference
@@ -1605,7 +1767,7 @@ CheckPlayerGateDirectionByIndex:
 ; direction. Used only by an explicitly allowed shared-pavement recross.
 CheckPlayerGateReverseDirectionByIndex:
         ldx     SelectedPlayerGateHeadingPointer
-        lda     CarHeading
+        lda     CarHeading,y
         suba    b,x
         suba    #8
         anda    #$0F
@@ -1620,25 +1782,33 @@ CheckPlayerGateDirectionValid:
         orcc    #$01
         rts
 
-; Rank is one plus the number of drones ahead by lap, then checkpoint.
+; Freeze crossing order for finishers. For a timeout, rank unfinished
+; cars by lap and checkpoint, breaking exact ties by starting-grid slot.
 UpdateRacePosition:
+        lda     CarLap,y
+        cmpa    #RACE_LAPS
+        bhs     UpdateRacePositionDone
         lda     #1
-        sta     RacePosition
-        ldb     #1
+        sta     RacePosition,y
+        clrb
 UpdateRacePositionNext:
         ldx     #CarLap
         lda     b,x
-        cmpa    CarLap
+        cmpa    CarLap,y
         bhi     UpdateRacePositionAhead
         blo     UpdateRacePositionSkip
         ldx     #CarCheckpoint
         lda     b,x
-        cmpa    CarCheckpoint
-        bls     UpdateRacePositionSkip
+        cmpa    CarCheckpoint,y
+        bhi     UpdateRacePositionAhead
+        blo     UpdateRacePositionSkip
+        cmpb    CurrentCar
+        bhs     UpdateRacePositionSkip
 UpdateRacePositionAhead:
-        inc     RacePosition
+        inc     RacePosition,y
 UpdateRacePositionSkip:
         incb
         cmpb    #CAR_COUNT
         blo     UpdateRacePositionNext
+UpdateRacePositionDone:
         rts

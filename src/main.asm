@@ -8,10 +8,15 @@
         org     PROGRAM_ORIGIN
 
 Start:
-        ; The measured busy-wait owns frame pacing; monitor interrupts remain
-        ; masked until a hardware-timed replacement is proven on a real MO5.
+        ; Frame pacing polls the gate-array display window directly, so monitor
+        ; IRQ/FIRQ handlers remain masked and cannot mutate game state.
         orcc    #$50
         lds     #STACK_TOP
+
+        ; System PIA port A bits 1-4 select the border. Color zero is black.
+        lda     VIDEO_BANK_SELECT
+        anda    #$E1
+        sta     VIDEO_BANK_SELECT
 
         jsr     InitSound
         jsr     InitInput

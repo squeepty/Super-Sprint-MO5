@@ -13,6 +13,16 @@ DrawTitleScreen:
         ldb     #5
         jsr     DrawString
 
+        lda     #COLOR_TITLE_VERSION
+        sta     DrawCellColor
+        ldu     #TitleVersionSprite
+        lda     #27
+        ldb     #5
+        jsr     DrawCellPattern
+        lda     #28
+        ldb     #5
+        jsr     DrawCellPattern
+
         lda     #COLOR_TEXT
         sta     TextColor
         ldu     #SubtitleText
@@ -23,15 +33,7 @@ DrawTitleScreen:
         lda     #3
         ldb     #11
         jsr     DrawString
-        ldu     #TitleControlText
-        lda     #5
-        ldb     #14
-        jsr     DrawString
-        ldu     #TitleThrottleText
-        lda     #9
-        ldb     #15
-        jsr     DrawString
-        jsr     DrawTitleCircuitSelection
+        jsr     DrawControlMode
 
         lda     #COLOR_TITLE
         sta     TextColor
@@ -41,12 +43,33 @@ DrawTitleScreen:
         jsr     DrawString
         jmp     InitTitleCars
 
-DrawTitleCircuitSelection:
+DrawControlMode:
         lda     #COLOR_TITLE
         sta     TextColor
-        ldu     #TitleTrackText
-        lda     #5
-        ldb     #18
+        ldb     ControlMode
+        lslb
+        ldx     #ModeNames
+        ldu     b,x
+        lda     #(TEXT_COLUMNS-26)/2
+        ldb     #14
+        jsr     DrawString
+        lda     #COLOR_PLAYER_ONE
+        sta     TextColor
+        ldb     ControlMode
+        lslb
+        ldx     #ModePlayerOneHelp
+        ldu     b,x
+        lda     #(TEXT_COLUMNS-32)/2
+        ldb     #16
+        jsr     DrawString
+        lda     #COLOR_PLAYER_TWO
+        sta     TextColor
+        ldb     ControlMode
+        lslb
+        ldx     #ModePlayerTwoHelp
+        ldu     b,x
+        lda     #(TEXT_COLUMNS-32)/2
+        ldb     #17
         jmp     DrawString
 
 DrawTitleCheckerBands:
@@ -110,29 +133,39 @@ InitTitleCarsDrawNext:
         rts
 
 UpdateTitleCars:
-        ; Advance against saved positions while the old sprites remain on
-        ; screen, then keep erasure and redraw back-to-back.
-        clr     CurrentCar
-UpdateTitleCarsMoveNext:
+        ; Updating all four racers at once overruns the top-of-screen blanking
+        ; window: the beam sees cars 0/1 redrawn while cars 2/3 are still
+        ; erased. Alternate the two rows so each complete erase/draw handoff
+        ; fits before its row is scanned. Cars on the untouched row remain
+        ; intact, and same-row overtakes are still erased before either redraw.
+        lda     FrameCounter
+        anda    #$01
+        sta     CurrentCar
         jsr     AdvanceTitleCar
-        inc     CurrentCar
         lda     CurrentCar
-        cmpa    #CAR_COUNT
-        blo     UpdateTitleCarsMoveNext
+        adda    #2
+        sta     CurrentCar
+        jsr     AdvanceTitleCar
 
-        clr     CurrentCar
+        lda     FrameCounter
+        anda    #$01
+        sta     CurrentCar
 UpdateTitleCarsEraseNext:
         jsr     EraseTitleCar
-        inc     CurrentCar
         lda     CurrentCar
+        adda    #2
+        sta     CurrentCar
         cmpa    #CAR_COUNT
         blo     UpdateTitleCarsEraseNext
 
-        clr     CurrentCar
+        lda     FrameCounter
+        anda    #$01
+        sta     CurrentCar
 UpdateTitleCarsDrawNext:
         jsr     DrawTitleCar
-        inc     CurrentCar
         lda     CurrentCar
+        adda    #2
+        sta     CurrentCar
         cmpa    #CAR_COUNT
         blo     UpdateTitleCarsDrawNext
         rts
@@ -350,7 +383,7 @@ SetTitleCarRenderAddressAddColumn:
         std     RenderAddress
         rts
 
-; Eight exact circuit maps surround the selector. Each 40x22 ASCII map is
+; Eight exact circuit maps surround the selector. Each 40x22 packed map is
 ; reduced to an 80x44 two-colour preview, retaining every grass divider.
 DrawTrackSelectionScreen:
         jsr     ClearScreen
@@ -403,7 +436,7 @@ DrawTrackSelectionLabelColorReady:
         lda     #COLOR_TEXT
         sta     TextColor
         ldu     #TrackSelectHelpText
-        lda     #11
+        lda     #1
         ldb     #24
         jmp     DrawString
 
@@ -446,6 +479,11 @@ DrawTrackSelectionCurrent:
         ldb     #10
         jsr     DrawString
 
+        jsr     FormatSelectedLapRecord
+        ldu     #LapRecordText
+        lda     #15
+        ldb     #11
+        jsr     DrawString
         jmp     DrawTrackSelectionCar
 
 DrawTrackSelectionLabel:
@@ -461,7 +499,7 @@ DrawTrackSelectionLabel:
         ldb     b,x
         jmp     DrawString
 
-; Input: U = 40x22 ASCII map, A = screen-byte column, B = text row.
+; Input: U = 40x22 packed map, A = screen-byte column, B = text row.
 DrawTrackSelectionMini:
         jsr     CellAddress
         stx     MiniTrackDestination
@@ -472,11 +510,18 @@ DrawTrackSelectionMiniRow:
         lda     #5
         sta     MiniTrackGroups
 DrawTrackSelectionMiniGroup:
-        jsr     PackTrackSelectionNibble
+        lda     ,u
+        lsra
+        lsra
+        lsra
+        lsra
+        jsr     ExpandMiniNibble
         sta     ,x
         sta     VIDEO_BYTES_PER_ROW,x
         leax    1,x
-        jsr     PackTrackSelectionNibble
+        lda     ,u+
+        anda    #$0F
+        jsr     ExpandMiniNibble
         sta     ,x
         sta     VIDEO_BYTES_PER_ROW,x
         leax    1,x
@@ -514,23 +559,9 @@ DrawTrackSelectionMiniColorByte:
         bne     DrawTrackSelectionMiniColorRow
         jmp     SelectBitmapPlane
 
-; Pack four ASCII road cells into one byte, doubling each horizontal bit.
-PackTrackSelectionNibble:
-        clr     MiniTrackBits
-        ldb     #4
-PackTrackSelectionNibbleNext:
-        lsl     MiniTrackBits
-        lsl     MiniTrackBits
-        lda     ,u+
-        cmpa    #'#'
-        bne     PackTrackSelectionNibbleSkipRoad
-        lda     MiniTrackBits
-        ora     #$03
-        sta     MiniTrackBits
-PackTrackSelectionNibbleSkipRoad:
-        decb
-        bne     PackTrackSelectionNibbleNext
-        lda     MiniTrackBits
+ExpandMiniNibble:
+        ldy     #DoubleBitNibbles
+        lda     a,y
         rts
 
 ; A doubled 16x16 version of the selected car points toward its circuit.
@@ -616,9 +647,7 @@ DrawTrackColumn:
         tst     ,x
         bne     DrawTrackRoad
 
-        lda     #COLOR_GRASS
-        sta     DrawCellColor
-        ldu     #CellBlank
+        jsr     SelectGrassPattern
         bra     DrawTrackCell
 
 DrawTrackRoad:
@@ -652,7 +681,7 @@ BuildRoadTile:
         std     ,x++
         std     ,x++
         std     ,x++
-        lda     #COLOR_ROAD
+        lda     SelectedRoadColor
         sta     RenderColor
 
         ; Top neighbour.
@@ -700,7 +729,7 @@ BuildRoadTileDone:
         rts
 
 OrTrackTilePattern:
-        lda     #COLOR_CURB
+        lda     SelectedCurbColor
         sta     RenderColor
         ldx     #TrackTileScratch
         ldb     #8
@@ -713,7 +742,7 @@ OrTrackTilePatternNext:
         rts
 
 DrawFinishLine:
-        lda     #COLOR_LINE
+        lda     SelectedLineColor
         sta     DrawCellColor
         ldb     TrackIndex
         ldx     #CircuitFinishTopRow
@@ -737,7 +766,7 @@ DrawFinishLineNext:
         rts
 
 DrawTrackDetails:
-        lda     #COLOR_LINE
+        lda     SelectedLineColor
         sta     DrawCellColor
         ldb     TrackIndex
         ldx     #CircuitArrow1Column
@@ -796,10 +825,10 @@ DrawVerticalRampDetails:
         sta     RenderColumn
 DrawVerticalRampDetailsNext:
         lda     RenderColumn
-        ldb     #7
+        ldb     #8
         jsr     DrawStaticTrackCell
         lda     RenderColumn
-        ldb     #12
+        ldb     #13
         jsr     DrawStaticTrackCell
         inc     RenderColumn
         lda     RenderColumn
@@ -808,18 +837,18 @@ DrawVerticalRampDetailsNext:
         rts
 
 DrawRampDetails:
-        lda     #7
+        lda     #8
         sta     RenderRow
 DrawRampDetailsNext:
-        lda     #20
+        lda     #21
         ldb     RenderRow
         jsr     DrawStaticTrackCell
-        lda     #23
+        lda     #24
         ldb     RenderRow
         jsr     DrawStaticTrackCell
         inc     RenderRow
         lda     RenderRow
-        cmpa    #10
+        cmpa    #11
         blo     DrawRampDetailsNext
         rts
 
@@ -827,10 +856,17 @@ RefreshRaceHudValues:
         lda     RacePosition
         adda    #'0'
         sta     RaceHudText+17
+        lda     HumanCount
+        cmpa    #2
+        bne     RefreshHudSpeed
+        lda     RacePosition+1
+        bra     RefreshHudSecondValue
+RefreshHudSpeed:
         lda     CarSpeed
         lsra
         lsra
         lsra
+RefreshHudSecondValue:
         adda    #'0'
         sta     RaceHudText+25
 
@@ -863,8 +899,8 @@ RefreshRaceHudTimeOnes:
         sta     RaceFieldText+24
         rts
 
-; Runtime counters hold completed laps. Present the active lap as 1-4 and keep
-; a finished car at 4 instead of allowing a fifth display value.
+; Runtime counters hold completed laps. Present the active lap as 1-3 and keep
+; a finished car at 3 instead of allowing a fourth display value.
 FormatRaceLapGlyph:
         cmpa    #RACE_LAPS
         bhs     FormatRaceLapGlyphReady
@@ -874,18 +910,63 @@ FormatRaceLapGlyphReady:
         rts
 
 DrawRaceHudInitial:
+        ldx     #SoloHudLabels
+        lda     HumanCount
+        cmpa    #2
+        bne     DrawHudLabels
+        ldx     #TwoPlayerHudLabels
+DrawHudLabels:
+        ldu     #RaceHudText+13
+        ldb     #13
+DrawHudLabelNext:
+        lda     ,x+
+        sta     ,u+
+        decb
+        bne     DrawHudLabelNext
         jsr     RefreshRaceHudValues
+        ldu     #RaceHudText
+        ldx     #VIDEO_BITMAP_BASE
+DrawHudTopNext:
+        lda     ,u+
+        beq     DrawHudField
+        pshs    u
+        jsr     DrawHudTopGlyph
+        puls    u
+        leax    1,x
+        bra     DrawHudTopNext
+DrawHudField:
         lda     #COLOR_TEXT
         sta     TextColor
-        ldu     #RaceHudText
-        clra
-        clrb
-        jsr     DrawString
         ldu     #RaceFieldText
         clra
         ldb     #1
         jsr     DrawString
         jmp     DrawRaceHudCars
+
+; A is the glyph and X is its address on the first scanline of the HUD.
+; Both the initial row and live position updates use the car sprite palette.
+DrawHudTopGlyph:
+        ldb     HumanCount
+        cmpb    #2
+        bne     DrawHudNeutralGlyph
+        cmpx    #VIDEO_BITMAP_BASE+13
+        blo     DrawHudNeutralGlyph
+        cmpx    #VIDEO_BITMAP_BASE+18
+        blo     DrawHudP1Glyph
+        cmpx    #VIDEO_BITMAP_BASE+21
+        blo     DrawHudNeutralGlyph
+        cmpx    #VIDEO_BITMAP_BASE+26
+        bhs     DrawHudNeutralGlyph
+        ldb     CarColors+1
+        bra     DrawHudColoredGlyph
+DrawHudP1Glyph:
+        ldb     CarColors
+        bra     DrawHudColoredGlyph
+DrawHudNeutralGlyph:
+        ldb     #COLOR_TEXT
+DrawHudColoredGlyph:
+        stb     TextColor
+        jmp     DrawGlyphAtX
 
 ; Use the same Formula-style mask and per-car colours as the racers on the
 ; track, replacing the old Y/R/B/G text keys on the second HUD row.
@@ -912,33 +993,24 @@ DrawRaceHudCarsNext:
         blo     DrawRaceHudCarsNext
         rts
 
-; Redraw only the eight changing glyphs. Repainting two complete 40-column
-; strings every few frames is unnecessarily expensive on a banked 1 MHz MO5.
+; Redraw position, speed, and laps at the low-cost eight-update cadence. Time
+; has its own exact second-boundary path below.
 UpdateRaceHud:
         jsr     RefreshRaceHudValues
-        lda     #COLOR_TEXT
-        sta     TextColor
 
         lda     #17
         clrb
         jsr     CellAddress
         lda     RaceHudText+17
-        jsr     DrawGlyphAtX
+        jsr     DrawHudTopGlyph
         lda     #25
         clrb
         jsr     CellAddress
         lda     RaceHudText+25
-        jsr     DrawGlyphAtX
+        jsr     DrawHudTopGlyph
 
-        lda     #37
-        clrb
-        jsr     CellAddress
-        lda     RaceHudText+37
-        jsr     DrawGlyphAtX
-        leax    1,x
-        lda     RaceHudText+38
-        jsr     DrawGlyphAtX
-
+        lda     #COLOR_TEXT
+        sta     TextColor
         lda     #15
         ldb     #1
         jsr     CellAddress
@@ -958,6 +1030,21 @@ UpdateRaceHud:
         ldb     #1
         jsr     CellAddress
         lda     RaceFieldText+24
+        jmp     DrawGlyphAtX
+
+; Redraw both countdown digits in the same update that changes the stored
+; second, eliminating the former 24/32-update visual quantization.
+UpdateRaceHudTime:
+        jsr     RefreshRaceHudValues
+        lda     #COLOR_TEXT
+        sta     TextColor
+        lda     #37
+        clrb
+        jsr     CellAddress
+        lda     RaceHudText+37
+        jsr     DrawGlyphAtX
+        leax    1,x
+        lda     RaceHudText+38
         jmp     DrawGlyphAtX
 
 ; Draw a centred 80x32 black gantry with four rounded-corner sprites, then paint
@@ -1066,11 +1153,12 @@ DrawRaceStartCornerSprite:
         adca    #0
         ldx     #ActiveTrackMap
         leax    d,x
-        lda     #COLOR_GRASS
+        lda     SelectedGrassColor
         tst     ,x
         beq     DrawRaceStartCornerColorReady
-        lda     #COLOR_ROAD
+        lda     SelectedRoadColor
 DrawRaceStartCornerColorReady:
+        anda    #$0F                    ; keep the surface background, use black for the housing
         sta     DrawCellColor
         lda     FootprintLeft
         ldb     FootprintTop
@@ -1149,7 +1237,6 @@ EraseRaceStartSignalDone:
 
 ; Input U = a padded 40-character status line.
 DrawRaceStatus:
-        clr     RaceWarningActive
         lda     #COLOR_TEXT
         sta     TextColor
         clra
@@ -1174,6 +1261,15 @@ DrawRaceTrackNameStatus:
         jmp     DrawString
 
 DrawRaceWarning:
+        ldu     #StatusWrongDirectionText
+        lda     HumanCount
+        cmpa    #2
+        bne     DrawRaceWarningColor
+        ldb     WarningDrivers
+        lslb
+        ldx     #MultiplayerWarningTexts
+        ldu     b,x
+DrawRaceWarningColor:
         lda     #COLOR_WARNING
         ldb     FrameCounter
         bitb    #$08
@@ -1186,11 +1282,86 @@ DrawRaceWarningColorReady:
         jmp     DrawString
 
 DrawResultsStatus:
+        lda     HumanCount
+        cmpa    #2
+        bne     DrawSoloResults
         lda     RacePosition
         adda    #'0'
-        sta     StatusResultsText+20
+        sta     TwoPlayerResults+7
+        lda     RacePosition+1
+        adda    #'0'
+        sta     TwoPlayerResults+16
+        ldu     #TwoPlayerResults
+        bra     DrawResultsLine
+DrawSoloResults:
+        lda     RacePosition
+        adda    #'0'
+        sta     StatusResultsText+14
         ldu     #StatusResultsText
-        jmp     DrawRaceStatus
+DrawResultsLine:
+        jsr     DrawRaceStatus
+        jsr     FormatSelectedLapRecord
+        ldu     #LapRecordText
+        lda     #18
+        ldb     #24
+        jmp     DrawString
+
+; Convert the selected circuit's 25 Hz best-lap ticks to BEST SS:HH. The
+; 90-second race limit guarantees a two-digit seconds field.
+FormatSelectedLapRecord:
+        ldb     TrackIndex
+        lslb
+        ldx     #CircuitLapRecords
+        ldd     b,x
+        beq     FormatSelectedLapRecordNone
+        std     RenderAddress
+        lda     #'0'
+        sta     LapRecordText+5
+FormatSelectedLapRecordTens:
+        ldd     RenderAddress
+        cmpd    #RACE_UPDATES_PER_SECOND*10
+        blo     FormatSelectedLapRecordOnesInit
+        subd    #RACE_UPDATES_PER_SECOND*10
+        std     RenderAddress
+        inc     LapRecordText+5
+        bra     FormatSelectedLapRecordTens
+FormatSelectedLapRecordOnesInit:
+        lda     #'0'
+        sta     LapRecordText+6
+FormatSelectedLapRecordOnes:
+        ldd     RenderAddress
+        cmpd    #RACE_UPDATES_PER_SECOND
+        blo     FormatSelectedLapRecordHundredths
+        subd    #RACE_UPDATES_PER_SECOND
+        std     RenderAddress
+        inc     LapRecordText+6
+        bra     FormatSelectedLapRecordOnes
+FormatSelectedLapRecordHundredths:
+        lda     RenderAddress+1
+        ldb     #4
+        mul
+        stb     RenderRows
+        lda     #'0'
+        sta     LapRecordText+8
+FormatSelectedLapRecordHundredthsTens:
+        lda     RenderRows
+        cmpa    #10
+        blo     FormatSelectedLapRecordHundredthsOnes
+        suba    #10
+        sta     RenderRows
+        inc     LapRecordText+8
+        bra     FormatSelectedLapRecordHundredthsTens
+FormatSelectedLapRecordHundredthsOnes:
+        adda    #'0'
+        sta     LapRecordText+9
+        rts
+FormatSelectedLapRecordNone:
+        lda     #'-'
+        sta     LapRecordText+5
+        sta     LapRecordText+6
+        sta     LapRecordText+8
+        sta     LapRecordText+9
+        rts
 
 ;------------------------------------------------------------------------------
 ; Moving car restoration and drawing
@@ -1306,15 +1477,16 @@ RestoreCurrentCarVerticalReady:
 RestoreCurrentCarBottom:
         lda     FootprintBottom
         cmpa    FootprintTop
-        beq     RestoreCurrentCarDone
+        beq     RestoreMovingFootprintDone
         lda     FootprintLeft
         ldb     FootprintBottom
         jsr     DrawStaticTrackCell
         lda     FootprintRight
         cmpa    FootprintLeft
-        beq     RestoreCurrentCarDone
+        beq     RestoreMovingFootprintDone
         ldb     FootprintBottom
         jsr     DrawStaticTrackCell
+RestoreMovingFootprintDone:
 RestoreCurrentCarDone:
         rts
 
@@ -1377,7 +1549,7 @@ DrawStaticTrackCell:
         cmpa    b,x
         bhs     DrawStaticTrackArrow1
 DrawStaticTrackFinish:
-        lda     #COLOR_LINE
+        lda     SelectedLineColor
         sta     DrawCellColor
         ldu     #CellFinish
         bra     DrawStaticTrackPattern
@@ -1400,7 +1572,7 @@ DrawStaticTrackArrow1:
 DrawStaticTrackRightArrow:
         ldu     #CellArrowRight
 DrawStaticTrackArrowPattern:
-        lda     #COLOR_LINE
+        lda     SelectedLineColor
         sta     DrawCellColor
         bra     DrawStaticTrackPattern
 
@@ -1427,15 +1599,346 @@ DrawStaticTrackRoad:
         ldu     #TrackTileScratch
         bra     DrawStaticTrackPattern
 DrawStaticTrackGrass:
-        lda     #COLOR_GRASS
-        sta     DrawCellColor
-        ldu     #CellBlank
+        jsr     SelectGrassPattern
 DrawStaticTrackPattern:
         lda     RenderColumn
         ldb     RenderRow
         addb    #TRACK_SCREEN_ROW
         jmp     DrawCellPattern
 DrawStaticTrackCellDone:
+        rts
+
+; Select one of four sparse mid-tone patterns without changing the authored map.
+; Static-cell restoration calls the same selector, so car/effect footprints
+; recover the exact texture that was present before the moving object.
+SelectGrassPattern:
+        lda     SelectedGrassColor
+        sta     DrawCellColor
+        lda     RenderRow
+        lsla
+        eora    RenderRow
+        eora    RenderColumn
+        anda    #$03
+        lsla
+        ldx     #GrassPatternPointers
+        ldu     a,x
+        rts
+
+;------------------------------------------------------------------------------
+; Short-lived skid and dust feedback
+;------------------------------------------------------------------------------
+
+; Run after old car footprints are restored and before the new cars are drawn.
+; Expired overlays restore complete static cells first; active overlays are
+; then redrawn so a passing car cannot permanently erase them.
+UpdateSurfaceFeedback:
+        clr     CurrentCar
+UpdateSurfaceFeedbackTickNext:
+        ldb     CurrentCar
+        ldx     #SurfaceFeedbackTimer
+        tst     b,x
+        beq     UpdateSurfaceFeedbackTickSkip
+        dec     b,x
+        bne     UpdateSurfaceFeedbackTickSkip
+        jsr     RestoreSurfaceFeedbackSlot
+UpdateSurfaceFeedbackTickSkip:
+        inc     CurrentCar
+        lda     CurrentCar
+        cmpa    #SURFACE_FEEDBACK_COUNT
+        blo     UpdateSurfaceFeedbackTickNext
+
+        clr     CurrentCar
+UpdateSurfaceFeedbackDrawNext:
+        ldb     CurrentCar
+        ldx     #SurfaceFeedbackTimer
+        tst     b,x
+        beq     UpdateSurfaceFeedbackDrawSkip
+        jsr     DrawSurfaceFeedbackSlot
+UpdateSurfaceFeedbackDrawSkip:
+        inc     CurrentCar
+        lda     CurrentCar
+        cmpa    #SURFACE_FEEDBACK_COUNT
+        blo     UpdateSurfaceFeedbackDrawNext
+        jmp     SpawnPlayerSurfaceFeedback
+
+; Curb impact dust has priority. Otherwise, high-speed braking or steering
+; emits a spaced skid mark; heading comparison also makes this visible while
+; the title's unattended demonstration drives player car zero.
+SpawnPlayerSurfaceFeedback:
+        lda     RacePhase
+        cmpa    #RACE_PHASE_ACTIVE
+        lbne    SpawnPlayerSurfaceFeedbackDone
+        lda     PlayerTrackEscape
+        cmpa    #PLAYER_TRACK_ESCAPE_FRAMES
+        beq     SpawnPlayerSurfaceDust
+        tst     PlayerCrashState
+        lbne    SpawnPlayerSurfaceFeedbackDone
+        tst     CarAirTimer
+        lbne    SpawnPlayerSurfaceFeedbackDone
+        lda     CarSpeed
+        cmpa    #SKID_MIN_SPEED
+        lblo    SpawnPlayerSurfaceFeedbackDone
+        lda     Dpad_Held
+        anda    #DPAD_DOWN_MASK+DPAD_LEFT_MASK+DPAD_RIGHT_MASK
+        bne     SpawnPlayerSurfaceSkid
+        lda     CarHeading
+        cmpa    CarDrawHeading
+        lbeq    SpawnPlayerSurfaceFeedbackDone
+SpawnPlayerSurfaceSkid:
+        lda     FrameCounter
+        bita    #$01
+        lbne    SpawnPlayerSurfaceFeedbackDone
+        lda     #SURFACE_FEEDBACK_SKID
+        bra     SpawnPlayerSurfaceFeedbackKindReady
+SpawnPlayerSurfaceDust:
+        lda     #SURFACE_FEEDBACK_DUST
+SpawnPlayerSurfaceFeedbackKindReady:
+        sta     PhysicsDelta
+
+        ; Search from the round-robin cursor. Skipping a mark when all three
+        ; slots are live is cheaper and cleaner than destroying a fresh trail.
+        lda     #SURFACE_FEEDBACK_COUNT
+        sta     RenderRows
+        ldb     SurfaceFeedbackNext
+SpawnPlayerSurfaceFeedbackFindSlot:
+        stb     CurrentCar
+        ldx     #SurfaceFeedbackTimer
+        tst     b,x
+        beq     SpawnPlayerSurfaceFeedbackSlotReady
+        incb
+        cmpb    #SURFACE_FEEDBACK_COUNT
+        blo     SpawnPlayerSurfaceFeedbackSlotAdvanced
+        clrb
+SpawnPlayerSurfaceFeedbackSlotAdvanced:
+        dec     RenderRows
+        bne     SpawnPlayerSurfaceFeedbackFindSlot
+        rts
+
+SpawnPlayerSurfaceFeedbackSlotReady:
+        incb
+        cmpb    #SURFACE_FEEDBACK_COUNT
+        blo     SpawnPlayerSurfaceFeedbackNextReady
+        clrb
+SpawnPlayerSurfaceFeedbackNextReady:
+        stb     SurfaceFeedbackNext
+
+        ; Start from the previously drawn player position and move three pixels
+        ; toward the rear. The compact signed tables avoid a direction branch.
+        ldd     CarDrawX
+        addd    #3
+        std     PhysicsPixelX
+        ldb     CarHeading
+        ldx     #SurfaceRearOffsetX
+        ldb     b,x
+        sex
+        addd    PhysicsPixelX
+        std     PhysicsPixelX
+        ldb     CurrentCar
+        lslb
+        ldx     #SurfaceFeedbackX
+        leax    b,x
+        ldd     PhysicsPixelX
+        std     ,x
+
+        lda     CarDrawY
+        adda    #3
+        ldb     CarHeading
+        ldx     #SurfaceRearOffsetY
+        adda    b,x
+        sta     PhysicsPixelY
+        anda    #$07
+        cmpa    #$07
+        bne     SpawnPlayerSurfaceFeedbackYReady
+        dec     PhysicsPixelY
+SpawnPlayerSurfaceFeedbackYReady:
+        ldb     CurrentCar
+        ldx     #SurfaceFeedbackY
+        lda     PhysicsPixelY
+        sta     b,x
+        ldx     #SurfaceFeedbackKind
+        lda     PhysicsDelta
+        sta     b,x
+        ldx     #SurfaceFeedbackTimer
+        lda     #SURFACE_FEEDBACK_FRAMES
+        sta     b,x
+        jmp     DrawSurfaceFeedbackSlot
+SpawnPlayerSurfaceFeedbackDone:
+        rts
+
+; Restore the one 8x8 static cell containing this two-scanline overlay.
+RestoreSurfaceFeedbackSlot:
+        ldb     CurrentCar
+        lslb
+        ldx     #SurfaceFeedbackX
+        ldd     b,x
+        std     PhysicsPixelX
+        lsra
+        rorb
+        lsra
+        rorb
+        lsra
+        rorb
+        stb     RenderColumn
+        ldb     CurrentCar
+        ldx     #SurfaceFeedbackY
+        lda     b,x
+        sta     PhysicsPixelY
+        lsra
+        lsra
+        lsra
+        tfr     a,b
+        lda     RenderColumn
+        jsr     SurfaceFeedbackOverlapsPlayer
+        bcs     RestoreSurfaceFeedbackSlotDone
+        lda     RenderColumn
+        ldb     PhysicsPixelY
+        lsrb
+        lsrb
+        lsrb
+        jsr     DrawStaticTrackCell
+        rts
+RestoreSurfaceFeedbackSlotDone:
+        rts
+
+; Draw a one-pixel-wide black skid or a two-pixel-wide sand-coloured puff on
+; two adjacent scanlines. Attribute writes retain the underlying background.
+DrawSurfaceFeedbackSlot:
+        ldb     CurrentCar
+        lslb
+        ldx     #SurfaceFeedbackX
+        ldd     b,x
+        std     PhysicsPixelX
+        lda     PhysicsPixelX+1
+        anda    #$07
+        sta     RenderPhase
+        ldd     PhysicsPixelX
+        lsra
+        rorb
+        lsra
+        rorb
+        lsra
+        rorb
+        stb     RenderColumn
+
+        ldb     CurrentCar
+        ldx     #SurfaceFeedbackY
+        lda     b,x
+        sta     PhysicsPixelY
+        adda    #TRACK_SCREEN_ROW*TEXT_CELL_HEIGHT
+        ldb     #VIDEO_BYTES_PER_ROW
+        mul
+        addb    RenderColumn
+        adca    #0
+        std     RenderAddress
+
+        ; The MO5 foreground attribute covers a complete eight-pixel byte. Do
+        ; not let a rear skid/dust pixel recolour any scanline occupied by the
+        ; player; the timed mark becomes visible as soon as the car moves clear.
+        jsr     SurfaceFeedbackOverlapsPlayer
+        bcs     DrawSurfaceFeedbackSlotDone
+
+        ldb     CurrentCar
+        ldx     #SurfaceFeedbackKind
+        lda     b,x
+        sta     RenderColor
+        ldb     RenderPhase
+        cmpa    #SURFACE_FEEDBACK_DUST
+        beq     DrawSurfaceFeedbackDustMask
+        ldx     #PixelBitMasks
+        bra     DrawSurfaceFeedbackMaskReady
+DrawSurfaceFeedbackDustMask:
+        ldx     #SurfaceWideMasks
+DrawSurfaceFeedbackMaskReady:
+        lda     b,x
+        sta     PhysicsDelta
+
+        ldx     RenderAddress
+        jsr     SelectBitmapPlane
+        lda     PhysicsDelta
+        ora     ,x
+        sta     ,x
+        leax    VIDEO_BYTES_PER_ROW,x
+        lda     PhysicsDelta
+        ora     ,x
+        sta     ,x
+
+        ldx     RenderAddress
+        jsr     SelectColorPlane
+        lda     SelectedRoadColor
+        anda    #$F0                    ; Contrasting road detail, including on black asphalt.
+        ldb     RenderColor
+        cmpb    #SURFACE_FEEDBACK_DUST
+        bne     DrawSurfaceFeedbackColorReady
+        lda     #COLOR_DUST
+DrawSurfaceFeedbackColorReady:
+        sta     RenderColor
+        lda     ,x
+        anda    #$0F
+        ora     RenderColor
+        sta     ,x
+        leax    VIDEO_BYTES_PER_ROW,x
+        lda     ,x
+        anda    #$0F
+        ora     RenderColor
+        sta     ,x
+        jmp     SelectBitmapPlane
+DrawSurfaceFeedbackSlotDone:
+        jmp     SelectBitmapPlane
+
+; Carry set when the feedback byte/two-row span intersects the player's current
+; 8x8 video-byte footprint. This is stricter than pixel overlap because colour
+; attributes are shared by every set bit in the byte.
+SurfaceFeedbackOverlapsPlayer:
+        ldd     CarXFixed
+        lsra
+        rorb
+        lsra
+        rorb
+        lsra
+        rorb
+        lsra
+        rorb
+        lsra
+        rorb
+        lsra
+        rorb
+        stb     FootprintLeft
+        stb     FootprintRight
+        lda     CarXFixed+1
+        lsra
+        lsra
+        lsra
+        anda    #$07
+        beq     SurfaceFeedbackPlayerXReady
+        inc     FootprintRight
+SurfaceFeedbackPlayerXReady:
+        ldd     CarYFixed
+        lsra
+        rorb
+        lsra
+        rorb
+        lsra
+        rorb
+        stb     FootprintTop
+        addb    #CAR_SPRITE_HEIGHT-1
+        stb     FootprintBottom
+
+        lda     PhysicsPixelY
+        inca
+        cmpa    FootprintTop
+        blo     SurfaceFeedbackOutsidePlayer
+        lda     PhysicsPixelY
+        cmpa    FootprintBottom
+        bhi     SurfaceFeedbackOutsidePlayer
+        lda     RenderColumn
+        cmpa    FootprintLeft
+        blo     SurfaceFeedbackOutsidePlayer
+        cmpa    FootprintRight
+        bhi     SurfaceFeedbackOutsidePlayer
+        orcc    #$01
+        rts
+SurfaceFeedbackOutsidePlayer:
+        andcc   #$FE
         rts
 
 ; Carry set with U/DrawCellColor selected when the cell belongs to an
@@ -1455,37 +1958,37 @@ SelectVerticalRampFeatureCell:
         cmpa    #22
         bhs     SelectTrackFeatureCellNone
         lda     RenderRow
-        cmpa    #7
+        cmpa    #8
         beq     SelectVerticalRampNorth
-        cmpa    #12
+        cmpa    #13
         bne     SelectTrackFeatureCellNone
         ldu     #CellRampSouth
         bra     SelectVerticalRampFeatureReady
 SelectVerticalRampNorth:
         ldu     #CellRampNorth
 SelectVerticalRampFeatureReady:
-        lda     #COLOR_LINE
+        lda     SelectedLineColor
         sta     DrawCellColor
         orcc    #$01
         rts
 
 SelectRampFeatureCell:
         lda     RenderRow
-        cmpa    #7
+        cmpa    #8
         blo     SelectTrackFeatureCellNone
-        cmpa    #10
+        cmpa    #11
         bhs     SelectTrackFeatureCellNone
         lda     RenderColumn
-        cmpa    #20
+        cmpa    #21
         beq     SelectRampWestFace
-        cmpa    #23
+        cmpa    #24
         bne     SelectTrackFeatureCellNone
         ldu     #CellRampEast
         bra     SelectRampFeatureReady
 SelectRampWestFace:
         ldu     #CellRampWest
 SelectRampFeatureReady:
-        lda     #COLOR_LINE
+        lda     SelectedLineColor
         sta     DrawCellColor
         orcc    #$01
         rts

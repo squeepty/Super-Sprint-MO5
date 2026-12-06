@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { decodeTrackRows } from "./track-rows.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +17,13 @@ function constantValue(name) {
 }
 
 const aiOneSpeedScale256 = constantValue("AI_ONE_SPEED_SCALE_256");
+const aiPeakWaypointSpeed = constantValue("AI_PEAK_WAYPOINT_SPEED");
+const aiOnePeakSpeedBonus = constantValue("AI_ONE_PEAK_SPEED_BONUS");
+const aiTwoPeakSpeedBonus = constantValue("AI_TWO_PEAK_SPEED_BONUS");
+const aiFastWaypointMinSpeed = constantValue("AI_FAST_WAYPOINT_MIN_SPEED");
+const aiFastSectionSpeedBonus = constantValue("AI_FAST_SECTION_SPEED_BONUS");
+const carMaxSpeed = constantValue("CAR_MAX_SPEED");
+const crashSpeed = constantValue("CAR_CRASH_SPEED");
 
 function labelBlock(label) {
   const match = dataSource.match(
@@ -40,8 +48,19 @@ function signedByte(value) {
 }
 
 function aiTargetSpeed(baseSpeed, carIndex) {
-  const target = baseSpeed - carIndex;
-  return carIndex === 1 ? Math.floor((target * aiOneSpeedScale256) / 256) : target;
+  let target = baseSpeed - carIndex;
+  if (carIndex === 1) target = Math.floor((target * aiOneSpeedScale256) / 256);
+  if (baseSpeed === aiPeakWaypointSpeed && carIndex === 1) {
+    target += aiOnePeakSpeedBonus;
+  } else if (baseSpeed === aiPeakWaypointSpeed && carIndex === 2) {
+    target += aiTwoPeakSpeedBonus;
+  }
+  if (carIndex > 0
+    && baseSpeed >= aiFastWaypointMinSpeed
+    && !(carIndex === 2 && baseSpeed === aiPeakWaypointSpeed)) {
+    target = Math.min(carMaxSpeed, target + aiFastSectionSpeedBonus);
+  }
+  return target;
 }
 
 const velocityX = numbers("CarVelocityX", "fcb").map(signedByte);
@@ -51,9 +70,8 @@ const waypointX = numbers("Circuit1AiWaypointX", "fdb");
 const waypointY = numbers("Circuit1AiWaypointY", "fcb");
 const waypointSpeed = numbers("Circuit1AiWaypointSpeed", "fcb");
 const startX = numbers("Circuit1CarStartX", "fdb").map((value) => value / 8);
-const startY = numbers("CarStartY", "fdb").map((value) => value / 8);
-const trackRows = [...labelBlock("Circuit1TrackAscii").matchAll(/fcc\s+"([.#]+)"/g)]
-  .map((match) => match[1]);
+const startY = numbers("Circuit1CarStartY", "fdb").map((value) => value / 8);
+const trackRows = decodeTrackRows(labelBlock("Circuit1TrackBits"));
 
 if (velocityX.length !== 128 || velocityY.length !== 128) {
   throw new Error("Expected eight 16-heading velocity bands");
@@ -304,7 +322,38 @@ function validateFastCrashRollback() {
   return passed;
 }
 
-let failed = !validateForcedCurbRecovery() || !validateFastCrashRollback();
+function validateFastCrashThreshold() {
+  const passed = crashSpeed === 61;
+  console.log(
+    passed
+      ? "Fast wall crash threshold: internal speeds 61-63"
+      : `Fast wall crash threshold: expected 61, found ${crashSpeed}`,
+  );
+  return passed;
+}
+
+function validateAiPaceBands() {
+  const peakBaseSpeed = Math.max(...waypointSpeed);
+  const peakBands = [1, 2, 3].map(
+    (carIndex) => aiTargetSpeed(peakBaseSpeed, carIndex) >> 3,
+  );
+  const fastBands = [1, 2, 3].map(
+    (carIndex) => aiTargetSpeed(aiFastWaypointMinSpeed, carIndex) >> 3,
+  );
+  const passed = peakBands[0] === 7 && peakBands[1] === 7 && peakBands[2] === 6
+    && fastBands.every((band) => band === 6);
+  console.log(
+    passed
+      ? "AI fast/peak pace bands: fast = 6/6/6, peak = 7/7/6"
+      : `AI pace bands: fast ${fastBands.join("/")}, peak ${peakBands.join("/")}`,
+  );
+  return passed;
+}
+
+let failed = !validateForcedCurbRecovery()
+  || !validateFastCrashRollback()
+  || !validateFastCrashThreshold()
+  || !validateAiPaceBands();
 for (const initialFrameCounter of [0, 1]) {
   const result = run(initialFrameCounter);
   console.log(`Track 1 stationary-player field, frame parity ${initialFrameCounter}:`);

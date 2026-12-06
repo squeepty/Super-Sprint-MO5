@@ -25,15 +25,19 @@ In collision data, a set bit is drivable and a clear bit is blocked. Visual
 curbs are derived from blocked neighbours when the track is drawn, so the
 barrier art and collision map cannot disagree.
 
-The 8x8 tile boundary does not constrain track geometry. For example, a curved
-tile can use a different road-width mask on every scanline.
+The packed format selects only grass and full road. The mask table already
+defines two curved tiles, but the current one-bit rows cannot select them.
+Each `CircuitNTrackBits` row in `src/game/data.asm` is an `fcb` with five
+comma-separated eight-bit binary literals. The selector reads these bytes
+directly. The overview and validation tools decode them with
+`tools/track-rows.mjs`.
 
 ## Per-track metadata
 
 Each of the eight implemented track definitions contains:
 
-- a 40x22 ASCII tile-map stream expanded at startup
-- per-circuit car starting X records plus shared Y/heading records
+- a 40x22 packed tile map expanded when the circuit loads. Each row contains five bytes, with the leftmost cell in bit 7 and road cells set to one
+- per-circuit starting X positions, one Y table for Monza and one for the other seven circuits, and shared starting headings
 - ordered AI waypoint loop
 - eight ordered lap-checkpoint gates with required crossing headings
 - verified centreline helicopter-recovery points
@@ -44,24 +48,35 @@ Pointer tables select the map, racing line, waypoint speeds, and player gates
 when a heat begins. This leaves one mutable 880-byte collision map in RAM while
 the compact authored circuit records remain in the program image.
 
-Coordinates are stored in track-local pixels. Each player gate also has one of
-the sixteen car headings. A checkpoint is accepted only when it is the next
+Gate, recovery, and waypoint coordinates use track-local pixels. Grid positions
+are 1/8-pixel words. Finish, arrow, and spill positions use cell coordinates.
+
+Each player gate has one of the sixteen car headings. A checkpoint is accepted only when it is the next
 ordered gate and the car faces within three heading steps of that direction.
-The heading may be adopted anywhere inside a corner gate; leaving the gate
-without doing so reports wrong-way travel. Entering a later gate first reports
-the missed checkpoint, while numerically older zones on shared pavement are
-ignored without advancing lap progress.
+A driver can turn to the accepted heading anywhere inside a corner gate.
+Leaving before doing so counts as a wrong gate. The immediately previous
+gate may be crossed again in its forward direction.
+Other out-of-order gates count toward that driver's wrong-way sequence.
+Monaco permits gate index 3 in reverse while index 5 is due (zero-based),
+checking direction on entry and exit. Two distinct wrong gates without an
+intervening accepted gate trigger a two-second warning.
+
+For the car's top-left pixel, intermediate gates require `abs(dx) < 24` and
+`abs(dy) < 20`. The eighth gate narrows the horizontal test to `abs(dx) < 8`
+at the finish stripe. The last AI waypoint also aligns with the stripe.
 
 Authoring tools should validate that starts and waypoints lie on drivable mask
 pixels, that checkpoint order forms a complete lap, that gate rectangles do not
 overlap, and that every checkpoint heading follows the legal route. Run
 `node tools/validate-player-gates.mjs` after editing gate or recovery data.
 
-At heat initialization an odd-stride walk through the eight obstacle candidates
-selects two distinct cells for persistent oil spills. Every candidate must have
-a full one-cell road border and must not overlap a finish stripe, direction
-arrow, or ramp face; the elevation-route validator enforces those constraints
-and tries all 32 possible start/stride layouts against all three drone routes.
+At heat initialization a randomized start in the eight obstacle candidates
+selects that entry and its successor. The candidate arrays are ordered so every
+selectable pair is at least 15 cells apart by Manhattan distance. Each pair is
+randomly oil/oil, water/water, or oil/water. Every candidate must have a full
+one-cell road border and must not overlap a finish stripe, direction arrow, or
+ramp face; the elevation-route validator enforces those constraints and tries
+all 24 start/type layouts against all three drone routes.
 
 ## Elevation features
 
@@ -85,5 +100,5 @@ so a short or misaligned approach cannot turn the gap into a shortcut.
 It returns carry clear for a drivable pixel and carry set for blocked or
 out-of-bounds coordinates.
 
-Car collision should call this query with rotated footprint probes rather than
-testing only the car center.
+`CheckCurrentCarTrack` probes the top-left, top-right, bottom-left, and
+bottom-right pixels of the 8x8 car. These offsets stay fixed as the sprite turns.

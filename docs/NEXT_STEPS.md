@@ -11,24 +11,36 @@
   for every car-to-car contact
 - added low-speed wall rollback with stopped momentum, inward-facing recovery,
   and rebound grace
-- added speed-band-7 flame bursts and animated helicopter recovery to verified
-  centreline landing points
+- added internal-speed 61-63 flame bursts and animated helicopter recovery to
+  verified centreline landing points
 - added speed, lap, and position HUD values
 - aligned MONZA's upper checkpoint with the full legal outer racing line
 
 ## Complete: four-car heat
 
-- four active cars with player-last draw priority and momentum-loss field impacts
+- four active cars with yellow car drawn last among the cars and momentum-loss field impacts
 - compact per-circuit racing lines, including a denser 32-point twin-lobes
   route, with three independently paced drivers
 - per-circuit ordered directional checkpoints, finish gates, and wrong-way warning
 - drone and player lap progression with live ranking
-- four-lap race, results, and next-circuit flow
-- title circuit selection, starting grid, countdown, HUD, and one-bit cues
+- solo and two-player three-lap races ending on the third finisher or a solo player finish, with results returning to the selector on the next circuit
+- one in-session record per circuit, displayed in 0.04-second steps on selection and results
+- title selection for solo, two joysticks, joystick and keyboard, or two keyboard layouts
+- packed track previews, starting grid, countdown, and mode-specific HUD
+- separate checkpoint state and wrong-way warnings for each human driver
+- non-blocking prioritized audio with distinct P1 and P2 engine pitches, skid noise,
+  and multi-update countdown, start, crash, and finish cues
 - timed title attract mode with random circuit selection and four AI cars
 - vertical and horizontal bidirectional ramp launches with airborne rendering
   and direction-aware crossing collision
-- per-heat randomized persistent oil spills
+- two well-separated randomized oil/water spills per heat, with oil/oil,
+  water/water, and mixed combinations
+
+## Multiplayer lap records
+
+Each driver keeps their fastest lap in the heat. When a driver finishes lap
+three, their time sets the circuit record if the record is empty or slower.
+The lap-record validator checks both comparisons and covers either finish order.
 
 ## Possible fidelity extensions
 
@@ -36,5 +48,5 @@
 - acceleration, top-speed, and traction upgrades
 - poppers and moving gates
 - shortcuts and alternate-route checkpoint handling
-- additional simultaneous human inputs
+- three- or four-player controls
 - high-score initials

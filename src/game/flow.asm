@@ -3,6 +3,7 @@
 ;==============================================================================
 
 InitGame:
+        clr     ControlMode
         clr     FrameCounter
         clr     GameState
         clr     TrackIndex
@@ -11,6 +12,12 @@ InitGame:
         clr     TitleIdleFrames+1
         clr     AttractPlayFrames
         clr     AttractPlayFrames+1
+        ldx     #CircuitLapRecords
+        lda     #CIRCUIT_COUNT*2
+InitGameClearLapRecords:
+        clr     ,x+
+        deca
+        bne     InitGameClearLapRecords
         lda     #$A5
         sta     AttractRandom
         jmp     DrawTitleScreen
@@ -19,6 +26,9 @@ RunGameFrame:
         inc     FrameCounter
         jsr     AdvanceAttractRandom
         jsr     ReadInput
+        ; Advance at most one tightly bounded sound burst before any track
+        ; restoration exposes the next frame.
+        jsr     UpdateSound
         lda     GameState
         cmpa    #GAME_STATE_RACE
         lbeq    RunRaceFrame
@@ -37,6 +47,21 @@ RunTitleFrame:
         clr     TitleIdleFrames+1
 
 RunTitleCheckStart:
+        lda     Dpad_Press
+        bita    #DPAD_LEFT_MASK
+        beq     RunTitleCheckRight
+        dec     ControlMode
+        bra     RunTitleModeChanged
+RunTitleCheckRight:
+        bita    #DPAD_RIGHT_MASK
+        beq     RunTitleConfirm
+        inc     ControlMode
+RunTitleModeChanged:
+        lda     ControlMode
+        anda    #3
+        sta     ControlMode
+        jmp     DrawControlMode
+RunTitleConfirm:
         lda     Action_Press
         bita    #ACTION_THROTTLE_MASK
         lbeq    RunGameFrameDone
@@ -56,7 +81,11 @@ RunTitleIdle:
         lbra    RunGameFrameDone
 
 RunTrackSelectFrame:
+        lda     Action_Press
+        bita    #ACTION_TRACK_SELECT_MASK
+        lbne    ReturnToTitle
         lda     Dpad_Press
+        ora     PlayerTwoPress
         bita    #DPAD_LEFT_MASK
         bne     RunTrackSelectPreviousCircuit
         bita    #DPAD_UP_MASK
@@ -67,6 +96,7 @@ RunTrackSelectFrame:
         bne     RunTrackSelectNextCircuit
 
         lda     Action_Press
+        ora     PlayerTwoPress+1
         bita    #ACTION_THROTTLE_MASK
         lbeq    RunGameFrameDone
         clr     AttractMode
@@ -95,6 +125,15 @@ RunTrackSelectCircuitChanged:
         lbra    RunGameFrameDone
 
 StartNewRace:
+        clra
+        tst     AttractMode
+        bne     StartRaceDriversReady
+        inca
+        tst     ControlMode
+        beq     StartRaceDriversReady
+        inca
+StartRaceDriversReady:
+        sta     HumanCount
         lda     #GAME_STATE_RACE
         sta     GameState
         jsr     LoadSelectedTrack
@@ -129,13 +168,18 @@ StartAttractCircuitReady:
         rts
 
 RunRaceFrame:
-        ; T is a dedicated race-only escape. Test its press edge before the
-        ; phase logic so it also works during the countdown and finish frame.
+        ; T returns a normal race directly to track selection. Test its press
+        ; edge before phase logic so it also works during countdown and finish.
+        ; During attract mode it follows the any-input return-to-title rule.
         lda     Action_Press
-        bita    #ACTION_QUIT_MASK
+        bita    #ACTION_TRACK_SELECT_MASK
+        beq     RunRaceCheckAttractInput
+        tst     AttractMode
         lbne    ReturnToTitle
+        lbra    ReturnToTrackSelection
 
         ; A control press immediately returns an unattended demo to the title.
+RunRaceCheckAttractInput:
         tst     AttractMode
         beq     RunRaceCheckPhase
         lda     Dpad_Press
@@ -152,10 +196,12 @@ RunRaceCheckPhase:
         ; Keep the previous frame visible while the comparatively expensive
         ; control, AI, and collision work runs.  Only expose the restored
         ; track for the short, adjacent erase/draw handoff.
+        jsr     UpdatePlayerLapTimer
         jsr     UpdatePlayerControls
         jsr     UpdateDroneAI
         jsr     UpdateRacePhysics
         jsr     EraseCars
+        jsr     UpdateSurfaceFeedback
         jsr     DrawCars
         jsr     UpdateRaceTimer
 
@@ -165,20 +211,7 @@ RunRaceCheckPhase:
         jsr     UpdateRaceHud
 
 RunRaceStatusTimer:
-        tst     RaceStatusTimer
-        beq     RunRaceCheckFinished
-        tst     RaceWarningActive
-        beq     RunRaceStatusTimerTick
-        lda     FrameCounter
-        anda    #$07
-        bne     RunRaceStatusTimerTick
-        ldu     #StatusWrongDirectionText
-        jsr     DrawRaceWarning
-RunRaceStatusTimerTick:
-        dec     RaceStatusTimer
-        bne     RunRaceCheckFinished
-        jsr     DrawRaceTrackNameStatus
-
+        jsr     UpdateRaceStatusLine
 RunRaceCheckFinished:
         tst     AttractMode
         beq     RunRaceCheckNormalFinished
@@ -201,21 +234,81 @@ RunRaceFinished:
         jsr     SoundFinish
         lbra    RunGameFrameDone
 
-; Count only active racing frames. Reaching zero uses the same finished phase
-; and results flow as completing the fourth lap.
+; Each warning lasts its own interval. Redraw when either driver enters or
+; leaves the warning display, or when the flashing colour changes.
+UpdateRaceStatusLine:
+        clrb
+        tst     PlayerWarningTimer
+        beq     CheckSecondWarning
+        dec     PlayerWarningTimer
+        incb
+CheckSecondWarning:
+        tst     PlayerWarningTimer+1
+        beq     CheckWarningDisplay
+        dec     PlayerWarningTimer+1
+        orb     #2
+CheckWarningDisplay:
+        cmpb    WarningDrivers
+        beq     CheckStatusFlash
+        stb     WarningDrivers
+        beq     RestoreTrackName
+        bra     ShowDriverWarning
+CheckStatusFlash:
+        tstb
+        beq     TickRaceStatus
+        lda     FrameCounter
+        anda    #7
+        bne     UpdateRaceStatusDone
+ShowDriverWarning:
+        clr     RaceStatusTimer
+        jmp     DrawRaceWarning
+TickRaceStatus:
+        tst     RaceStatusTimer
+        beq     UpdateRaceStatusDone
+        dec     RaceStatusTimer
+        beq     RestoreTrackName
+UpdateRaceStatusDone:
+        rts
+RestoreTrackName:
+        jmp     DrawRaceTrackNameStatus
+
+; Time only the human player's live lap. Crossing the final gate freezes its
+; value before the normal race transitions immediately to results.
+UpdatePlayerLapTimer:
+        tst     AttractMode
+        bne     UpdatePlayerLapTimerDone
+        ldb     HumanCount
+        ldx     #CarLap
+        ldu     #PlayerLapTime
+UpdateHumanLapClock:
+        lda     ,x+
+        cmpa    #RACE_LAPS
+        bhs     UpdateHumanLapClockNext
+        pshs    b
+        ldd     ,u
+        addd    #1
+        std     ,u
+        puls    b
+UpdateHumanLapClockNext:
+        leau    2,u
+        decb
+        bne     UpdateHumanLapClock
+UpdatePlayerLapTimerDone:
+        rts
+
+; Count only active racing updates. Their measured 25 Hz cadence makes each
+; group of RACE_UPDATES_PER_SECOND updates one wall-clock second.
 UpdateRaceTimer:
         lda     RacePhase
         cmpa    #RACE_PHASE_ACTIVE
         bne     UpdateRaceTimerDone
-        ; Once the player has crossed the final gate, let the visual coast
-        ; complete instead of allowing the clock to cut it short.
-        tst     CarFinishTimer
-        bne     UpdateRaceTimerDone
         dec     RaceTimeFrames
         bne     UpdateRaceTimerDone
-        lda     #GAME_FRAMES_PER_SECOND
+        lda     #RACE_UPDATES_PER_SECOND
         sta     RaceTimeFrames
         dec     RaceTimeSeconds
+        jsr     UpdateRaceHudTime
+        tst     RaceTimeSeconds
         bne     UpdateRaceTimerDone
         lda     #RACE_PHASE_FINISHED
         sta     RacePhase
@@ -225,9 +318,9 @@ UpdateRaceTimerDone:
 RunCountdownFrame:
         dec     RaceCountdown
         lda     RaceCountdown
-        cmpa    #GAME_FRAMES_PER_SECOND*2
+        cmpa    #VIDEO_FRAMES_PER_SECOND*2
         beq     RunCountdownRedOff
-        cmpa    #GAME_FRAMES_PER_SECOND
+        cmpa    #VIDEO_FRAMES_PER_SECOND
         beq     RunCountdownYellowOff
         tsta
         lbne    RunGameFrameDone
@@ -269,18 +362,14 @@ RunResultsFrame:
         bita    #ACTION_THROTTLE_MASK
         lbeq    RunGameFrameDone
         jsr     AdvanceCircuit
-        jsr     StartNewRace
-        lbra    RunGameFrameDone
+        jmp     ReturnToTrackSelection
 
-; Carry is set when any car has won or the 20-second demo budget expires.
+; Carry is set when the attract three-finisher rule ends the heat or the
+; 20-second demo budget expires.
 CheckAttractRaceEnd:
-        ldx     #CarFinished
-        ldb     #CAR_COUNT
-CheckAttractWinnerNext:
-        tst     ,x+
+        lda     RacePhase
+        cmpa    #RACE_PHASE_ACTIVE
         bne     CheckAttractRaceEnded
-        decb
-        bne     CheckAttractWinnerNext
 
         ldd     AttractPlayFrames
         beq     CheckAttractRaceEnded
@@ -292,6 +381,15 @@ CheckAttractWinnerNext:
 CheckAttractRaceEnded:
         orcc    #$01
         rts
+
+ReturnToTrackSelection:
+        clr     AttractMode
+        clr     AttractPlayFrames
+        clr     AttractPlayFrames+1
+        clr     CarsDrawn
+        lda     #GAME_STATE_TRACK_SELECT
+        sta     GameState
+        jmp     DrawTrackSelectionScreen
 
 ReturnToTitle:
         clr     AttractMode

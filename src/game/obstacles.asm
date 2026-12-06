@@ -1,5 +1,5 @@
 ;==============================================================================
-; Randomized persistent oil spills
+; Randomized persistent oil and water spills
 ;==============================================================================
 
 InitRaceObstacles:
@@ -26,11 +26,6 @@ InitRaceObstaclesClearCooldown:
         lda     AttractRandom
         anda    #OBSTACLE_CANDIDATE_MASK
         sta     ObstacleCandidateIndex
-        jsr     AdvanceAttractRandom
-        lda     AttractRandom
-        anda    #$06
-        ora     #$01
-        sta     ObstacleCandidateStep
         clr     ObstacleBuildIndex
 
 InitRaceObstaclesNext:
@@ -49,16 +44,30 @@ InitRaceObstaclesNext:
         sta     b,x
 
         lda     ObstacleCandidateIndex
-        adda    ObstacleCandidateStep
+        inca
         anda    #OBSTACLE_CANDIDATE_MASK
         sta     ObstacleCandidateIndex
         inc     ObstacleBuildIndex
         lda     ObstacleBuildIndex
         cmpa    #OBSTACLE_COUNT
         blo     InitRaceObstaclesNext
+
+InitRaceObstacleTypes:
+        jsr     AdvanceAttractRandom
+        lda     AttractRandom
+InitRaceObstacleTypeReduce:
+        cmpa    #$03
+        blo     InitRaceObstacleTypeReady
+        suba    #$03
+        bra     InitRaceObstacleTypeReduce
+InitRaceObstacleTypeReady:
+        lsla
+        ldx     #ObstacleTypesByCombination
+        ldd     a,x
+        std     ObstacleType
         rts
 
-; Draw all oil-spill cells after the ordinary track overlays.
+; Draw all spill cells after the ordinary track overlays.
 DrawRaceObstacles:
         clr     ObstacleBuildIndex
 DrawRaceObstaclesNext:
@@ -75,7 +84,7 @@ DrawRaceObstaclesNext:
         rts
 
 ; Carry set with U/DrawCellColor selected when RenderColumn/Row contains an
-; oil spill. Called by static-cell restoration as well as initial drawing.
+; spill. Called by static-cell restoration as well as initial drawing.
 SelectObstacleCell:
         clr     ObstacleProbeIndex
 SelectObstacleCellNext:
@@ -89,9 +98,20 @@ SelectObstacleCellNext:
         cmpa    RenderRow
         bne     SelectObstacleCellSkip
 
-        lda     #COLOR_OIL
+        ldx     #ObstacleType
+        tst     b,x
+        beq     SelectObstacleCellOil
+        lda     SelectedRoadColor
+        anda    #$0F
+        ora     #COLOR_WATER
         sta     DrawCellColor
         ldu     #CellOil
+        bra     SelectObstacleCellFound
+SelectObstacleCellOil:
+        lda     SelectedRoadColor
+        sta     DrawCellColor
+        ldu     #CellOil
+SelectObstacleCellFound:
         orcc    #$01
         rts
 
@@ -103,8 +123,8 @@ SelectObstacleCellSkip:
         andcc   #$FE
         rts
 
-; Apply an oil spill only when the car centre enters its cell. It rotates the
-; bearing left or right while preserving velocity.
+; Apply a spill only when the car centre enters its cell. Oil rotates the
+; bearing while preserving speed; water halves speed without changing bearing.
 CheckCurrentCarObstacles:
         ldb     CurrentCar
         ldx     #CarSpeed
@@ -140,13 +160,19 @@ CheckCurrentCarObstaclesNext:
         cmpa    ObstacleProbeRow
         bne     CheckCurrentCarObstaclesSkip
 
-CheckCurrentCarObstacleOil:
+CheckCurrentCarObstacle:
         ldb     CurrentCar
         ldx     #CarObstacleCooldown
         tst     b,x
         lbne    CheckCurrentCarObstaclesDone
-        lda     #OIL_COOLDOWN_FRAMES
+        lda     #OBSTACLE_COOLDOWN_FRAMES
         sta     b,x
+        ldb     ObstacleProbeIndex
+        ldx     #ObstacleType
+        tst     b,x
+        bne     CheckCurrentCarObstacleWater
+
+CheckCurrentCarObstacleOil:
         jsr     AdvanceAttractRandom
         ldb     CurrentCar
         ldx     #CarHeading
@@ -162,6 +188,12 @@ CheckCurrentCarObstacleOilStore:
         anda    #$0F
         ldb     CurrentCar
         sta     b,x
+        rts
+
+CheckCurrentCarObstacleWater:
+        ldb     CurrentCar
+        ldx     #CarSpeed
+        lsr     b,x
         rts
 
 CheckCurrentCarObstaclesSkip:

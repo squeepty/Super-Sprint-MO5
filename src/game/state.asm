@@ -2,6 +2,10 @@
 ; Writable race state
 ;==============================================================================
 
+ControlMode:
+        fcb     MODE_SOLO
+HumanCount:
+        fcb     1
 GameState:
         fcb     GAME_STATE_TITLE
 FrameCounter:
@@ -13,17 +17,29 @@ RaceCountdown:
 RaceTimeSeconds:
         fcb     RACE_TIME_SECONDS
 RaceTimeFrames:
-        fcb     GAME_FRAMES_PER_SECOND
+        fcb     RACE_UPDATES_PER_SECOND
 RaceStatusTimer:
         fcb     0
-RaceWarningActive:
+PlayerWarningTimer:
+        fcb     0,0
+WarningDrivers:
         fcb     0
 RaceStartSignalState:
         fcb     0
 RaceStartSignalVisible:
         fcb     0
 RacePosition:
-        fcb     1
+        fcb     1,0
+RaceFinishCount:
+        fcb     0
+PlayerLapTime:
+        fdb     0,0
+RaceBestLapTime:
+        fdb     0,0
+; Best human lap in 25 Hz ticks for each circuit. Zero means no record yet;
+; these survive new heats and circuit changes until the program is reloaded.
+CircuitLapRecords:
+        rmb     CIRCUIT_COUNT*2
 CurrentCar:
         fcb     0
 CarsDrawn:
@@ -66,6 +82,17 @@ TrackDataOffset:
         fcb     0
 SelectedTrackPointer:
         fdb     0
+; Active circuit palette: textured grass, road, curb, and marking attributes.
+; Keeping these contiguous lets LoadSelectedTrack copy two words from the
+; interleaved palette table.
+SelectedGrassColor:
+        fcb     COLOR_GRASS_TEXTURE
+SelectedRoadColor:
+        fcb     COLOR_ROAD
+SelectedCurbColor:
+        fcb     COLOR_CURB
+SelectedLineColor:
+        fcb     COLOR_LINE
 SelectedAiWaypointXPointer:
         fdb     0
 SelectedAiWaypointYPointer:
@@ -83,11 +110,15 @@ SelectedPlayerRecoveryYPointer:
 SelectedPlayerGateHeadingPointer:
         fdb     0
 PlayerGateIndex:
-        fcb     0
+        fcb     0,0
 PlayerGateZone:
-        fcb     PLAYER_GATE_COUNT-1
+        fcb     PLAYER_GATE_COUNT-1,0
 PlayerGateProbe:
         fcb     0
+PlayerWrongDirectionCount:
+        fcb     0,0
+PlayerWrongDirectionGate:
+        fcb     PLAYER_GATE_NO_ZONE,0
 
 ; Four cars in structure-of-arrays form. X/Y are unsigned 1/8-pixel fixed
 ; point words. The logical coordinate is the sprite's top-left track pixel.
@@ -111,12 +142,26 @@ CarLayer:
         rmb     CAR_COUNT
 CarAirTimer:
         rmb     CAR_COUNT
-; A final-lap crossing coasts straight for a few frames before CarFinished is
-; latched and speed is cleared, so finishers do not stop on the stripe.
+; A final-lap crossing is recorded immediately for race order, then coasts
+; straight for a few frames before CarFinished is latched and speed is cleared.
 CarFinishTimer:
         rmb     CAR_COUNT
 CarObstacleCooldown:
         rmb     CAR_COUNT
+
+; Three short-lived road overlays form a sparse skid trail or a curb-impact
+; dust puff. They are redrawn behind cars and restore their static cells when
+; their timers expire.
+SurfaceFeedbackX:
+        rmb     SURFACE_FEEDBACK_COUNT*2
+SurfaceFeedbackY:
+        rmb     SURFACE_FEEDBACK_COUNT
+SurfaceFeedbackTimer:
+        rmb     SURFACE_FEEDBACK_COUNT
+SurfaceFeedbackKind:
+        rmb     SURFACE_FEEDBACK_COUNT
+SurfaceFeedbackNext:
+        fcb     0
 
 ; Each 8x8 car touches two video bytes on every scanline. Saved draw positions
 ; let the renderer restore the old static footprints immediately before the
@@ -142,11 +187,13 @@ HelicopterDrawX:
 HelicopterDrawY:
         rmb     CAR_COUNT
 
-; Two persistent oil spills are selected from eight safe per-circuit candidates
-; at the start of each heat.
+; Two separated persistent oil/water spills are selected from eight safe
+; per-circuit candidates at the start of each heat.
 ObstacleColumn:
         rmb     OBSTACLE_COUNT
 ObstacleRow:
+        rmb     OBSTACLE_COUNT
+ObstacleType:
         rmb     OBSTACLE_COUNT
 ObstacleCandidateXPointer:
         fdb     0
@@ -156,8 +203,6 @@ ObstacleBuildIndex:
         fcb     0
 ObstacleCandidateIndex:
         fcb     0
-ObstacleCandidateStep:
-        fcb     1
 ObstacleProbeColumn:
         fcb     0
 ObstacleProbeRow:
@@ -165,7 +210,7 @@ ObstacleProbeRow:
 ObstacleProbeIndex:
         fcb     0
 
-; One mutable active track map, expanded from the authored ASCII definition.
+; One mutable active track map, expanded from the packed circuit definition.
 ActiveTrackMap:
         rmb     TRACK_CELL_COUNT
 TrackTileScratch:

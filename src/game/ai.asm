@@ -16,13 +16,13 @@ UpdateDroneAI:
         lda     RacePhase
         cmpa    #RACE_PHASE_ACTIVE
         bne     UpdateDroneAIDone
-        lda     #1
-        tst     AttractMode
-        beq     UpdateDroneAIStoreFirst
-        clra
-UpdateDroneAIStoreFirst:
+        lda     HumanCount
         sta     CurrentCar
 UpdateDroneAINext:
+        ; A preceding car can become the third finisher in this same update.
+        lda     RacePhase
+        cmpa    #RACE_PHASE_ACTIVE
+        bne     UpdateDroneAIDone
         ; The player shares the waypoint driver only during attract mode.
         ; No car advances its waypoint while recovery carries it.
         ldb     CurrentCar
@@ -180,6 +180,7 @@ AdvanceDroneWaypointCheckpointReady:
         ldx     #CarFinishTimer
         lda     #CAR_FINISH_COAST_FRAMES
         sta     b,x
+        jsr     RecordCurrentCarFinish
 AdvanceDroneWaypointDone:
         rts
 
@@ -290,16 +291,57 @@ SteerCurrentDroneSpeed:
         tfr     a,b
         ldx     SelectedAiWaypointSpeedPointer
         lda     b,x
+        sta     PhysicsDelta
         ; Stagger the pace so the three drones form a visible field instead
         ; of converging on the same point at the same instant.
         suba    CurrentCar
-        ; AI car 1 alone runs at roughly 90% of its former waypoint target.
-        ; Scaling by 230/256 keeps the other drones and the player untouched.
+        ; AI car 1 retains its 230/256 waypoint scale. On authored peak-speed
+        ; straights, cars 1 and 2 reach bands 6 and 7 respectively. Restricting
+        ; the boost to those straights preserves the lower corner targets.
         ldb     CurrentCar
         cmpb    #1
-        bne     SteerCurrentDroneStoreSpeed
+        bne     SteerCurrentDroneApplyPeakPace
         ldb     #AI_ONE_SPEED_SCALE_256
         mul
+SteerCurrentDroneApplyPeakPace:
+        ldb     PhysicsDelta
+        cmpb    #AI_PEAK_WAYPOINT_SPEED
+        bne     SteerCurrentDroneApplyFastSectionPace
+        ldb     CurrentCar
+        cmpb    #1
+        bne     SteerCurrentDroneApplyTwoPeakPace
+        adda    #AI_ONE_PEAK_SPEED_BONUS
+        bra     SteerCurrentDroneApplyFastSectionPace
+SteerCurrentDroneApplyTwoPeakPace:
+        cmpb    #2
+        bne     SteerCurrentDroneApplyFastSectionPace
+        adda    #AI_TWO_PEAK_SPEED_BONUS
+SteerCurrentDroneApplyFastSectionPace:
+        ; Give every racing drone one additional movement band on authored
+        ; fast sections. Corner targets remain untouched. AI car 2 already has
+        ; band 7 at the peak target, so keep that ramp-safe value unchanged.
+        ldb     CurrentCar
+        beq     SteerCurrentDroneStoreSpeed
+        cmpb    #2
+        bne     SteerCurrentDroneLoadFastSectionBase
+        ldb     PhysicsDelta
+        cmpb    #AI_PEAK_WAYPOINT_SPEED
+        beq     SteerCurrentDroneStoreSpeed
+SteerCurrentDroneLoadFastSectionBase:
+        ldb     PhysicsDelta
+        cmpb    #AI_FAST_WAYPOINT_MIN_SPEED
+        bhs     SteerCurrentDroneAddFastSectionPace
+        ldb     TrackIndex
+        cmpb    #CIRCUIT_TWIN_LOBES_INDEX
+        bne     SteerCurrentDroneStoreSpeed
+        ldb     PhysicsDelta
+        cmpb    #AI_DENSE_FAST_WAYPOINT_MIN_SPEED
+        blo     SteerCurrentDroneStoreSpeed
+SteerCurrentDroneAddFastSectionPace:
+        adda    #AI_FAST_SECTION_SPEED_BONUS
+        cmpa    #CAR_MAX_SPEED
+        bls     SteerCurrentDroneStoreSpeed
+        lda     #CAR_MAX_SPEED
 SteerCurrentDroneStoreSpeed:
         sta     PhysicsDelta
         ldb     CurrentCar

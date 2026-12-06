@@ -5,23 +5,61 @@
 TitleText:
         fcc     "SUPER SPRINT"
         fcb     0
+; Bespoke two-cell title badge: a compact lower-case "v" followed by "1".
+TitleVersionSprite:
+        fcb     $00,$00,$42,$42,$42,$24,$18,$00
+        fcb     $00,$18,$38,$18,$18,$18,$7E,$00
 SubtitleText:
         fcc     "THOMSON MO5 GRAND PRIX"
         fcb     0
 TitleFeatureText:
-        fcc     "8 TRACKS - FOUR CARS - FOUR LAPS"
+        fcc     "8 TRACKS - FOUR CARS - THREE LAPS"
         fcb     0
-TitleControlText:
-        fcc     "Q/D OR CURSORS STEER - T QUITS"
+ModeNames:
+        fdb     ModeSolo,ModeSticks,ModeMixed,ModeKeys
+ModePlayerOneHelp:
+        fdb     SoloHelp,StickOneHelp,StickOneHelp,LetterHelp
+ModePlayerTwoHelp:
+        fdb     EmptyHelp,StickTwoHelp,MixedKeyHelp,ArrowHelp
+; Center within fixed-width fields so a mode change erases the previous text.
+ModeSolo:
+        fcc     "  LEFT/RIGHT - 1 PLAYER   "
         fcb     0
-TitleThrottleText:
-        fcc     "SPACE GAS   DOWN BRAKE"
+ModeSticks:
+        fcc     " LEFT/RIGHT - 2 JOYSTICKS "
         fcb     0
-TitleTrackText:
-        fcc     "EIGHT CIRCUITS - PICK YOUR ROUTE"
+ModeMixed:
+        fcc     "LEFT/RIGHT - JOY AND KEYS "
+        fcb     0
+ModeKeys:
+        fcc     " LEFT/RIGHT - 2 KEY SETS  "
+        fcb     0
+SoloHelp:
+        fcc     "P1 JOY OR KEYS - SPACE/FIRE GAS "
+        fcb     0
+StickOneHelp:
+        fcc     "P1 JOY 1 - FIRE GAS  DOWN BRAKE "
+        fcb     0
+LetterHelp:
+        fcc     "  P1 Q/D STEER  Z GAS  S BRAKE  "
+        fcb     0
+EmptyHelp:
+        fcc     "                                "
+        fcb     0
+StickTwoHelp:
+        fcc     "P2 JOY 2 - FIRE GAS  DOWN BRAKE "
+        fcb     0
+MixedKeyHelp:
+        fcc     "P2 ARROWS STEER/BRAKE  SPACE GAS"
+        fcb     0
+ArrowHelp:
+        fcc     " P2 ARROWS - UP GAS  DOWN BRAKE "
         fcb     0
 StartText:
-        fcc     "PRESS SPACE TO CHOOSE"
+        fcc     "SPACE/FIRE TO CHOOSE"
+        fcb     0
+TwoPlayerResults:
+        fcc     "P1 POS 1 P2 POS 2             GAS SELECT"
         fcb     0
 TrackSelectTitleText:
         fcc     "CHOOSE GRAND PRIX"
@@ -29,8 +67,11 @@ TrackSelectTitleText:
 TrackSelectCurrentBlankText:
         fcc     "          "
         fcb     0
+LapRecordText:
+        fcc     "BEST --:--"
+        fcb     0
 TrackSelectHelpText:
-        fcc     "LEFT RIGHT ROTATE"
+        fcc     "LEFT/RIGHT ROTATE  GAS START  T MODES"
         fcb     0
 TrackSelectLabel1:
         fcc     "MONZA"
@@ -81,6 +122,10 @@ DoubleBitNibbles:
         fcb     $00,$03,$0C,$0F,$30,$33,$3C,$3F
         fcb     $C0,$C3,$CC,$CF,$F0,$F3,$FC,$FF
 ; The two HUD strings are rewritten in place before being drawn.
+SoloHudLabels:
+        fcc     "POS 1-SPEED 0"
+TwoPlayerHudLabels:
+        fcc     "P1: 1   P2: 2"
 RaceHudText:
         fcc     "             POS 1-SPEED 0      TIME 90 "
         fcb     0
@@ -89,7 +134,7 @@ RaceFieldText:
         fcb     0
 
 StatusReadyText:
-        fcc     "GET READY - FOUR LAPS - BEAT THE DRONES "
+        fcc     "GET READY - THREE LAPS - BEAT THE DRONES"
         fcb     0
 StatusThreeText:
         fcc     "                   3                    "
@@ -109,16 +154,37 @@ StatusRaceBlankText:
 StatusWrongDirectionText:
         fcc     "WRONG DIRECTION - CHECKPOINT MISSED     "
         fcb     0
+MultiplayerWarningTexts:
+        fdb     StatusRaceBlankText,P1WrongDirection,P2WrongDirection,BothWrongDirection
+P1WrongDirection:
+        fcc     "P1 WRONG DIRECTION                      "
+        fcb     0
+P2WrongDirection:
+        fcc     "P2 WRONG DIRECTION                      "
+        fcb     0
+BothWrongDirection:
+        fcc     "P1 AND P2 WRONG DIRECTION               "
+        fcb     0
 StatusAttractText:
         fcc     "    DEMO MODE - ALL CARS AUTO DRIVE     "
         fcb     0
 StatusResultsText:
-        fcc     "RACE OVER  POSITION 1  FIRE NEXT TRACK  "
+        fcc     "RACE OVER POS 1              FIRE SELECT"
         fcb     0
 
 ; Cell graphics. A zero bitmap selects the background nibble of the attribute.
 CellBlank:
         fcb     $00,$00,$00,$00,$00,$00,$00,$00
+CellGrassA:
+        fcb     $00,$10,$00,$00,$00,$00,$00,$00
+CellGrassB:
+        fcb     $00,$00,$00,$20,$00,$00,$00,$00
+CellGrassC:
+        fcb     $00,$00,$00,$00,$00,$00,$40,$00
+CellGrassD:
+        fcb     $00,$00,$00,$00,$00,$00,$00,$04
+GrassPatternPointers:
+        fdb     CellGrassA,CellGrassB,CellGrassC,CellGrassD
 CellChecker:
         fcb     $AA,$55,$AA,$55,$AA,$55,$AA,$55
 CellFinish:
@@ -169,211 +235,225 @@ StartSignalCornerBottomRightSprite:
 ; A compact oval takes the full 320x176 playfield while leaving a broad green
 ; infield. '#' is road and '.' is grass. Curbs are derived from blocked
 ; neighbours at load time, keeping collision and presentation in agreement.
-Circuit1TrackAscii:
-        fcc     "........................................"
-        fcc     "..............############.............."
-        fcc     "..........####################.........."
-        fcc     "........########################........"
-        fcc     "......############################......"
-        fcc     ".....##############################....."
-        fcc     "...############..........############..."
-        fcc     "...########..................########..."
-        fcc     "..#######......................#######.."
-        fcc     "..######........................######.."
-        fcc     "..######........................######.."
-        fcc     "..######........................######.."
-        fcc     "..######........................######.."
-        fcc     "..#######......................#######.."
-        fcc     "...########..................########..."
-        fcc     "...############..........############..."
-        fcc     ".....##############################....."
-        fcc     "......############################......"
-        fcc     "........########################........"
-        fcc     "..........####################.........."
-        fcc     "..............############.............."
-        fcc     "........................................"
+Circuit1TrackBits:
+        fcb     %00000000,%00000000,%00000000,%00000000,%00000000
+        fcb     %00000000,%00000011,%11111111,%11000000,%00000000
+        fcb     %00000000,%00111111,%11111111,%11111100,%00000000
+        fcb     %00000000,%11111111,%11111111,%11111111,%00000000
+        fcb     %00000011,%11111111,%11111111,%11111111,%11000000
+        fcb     %00000111,%11111111,%11111111,%11111111,%11100000
+        fcb     %00011111,%11111110,%00000000,%01111111,%11111000
+        fcb     %00011111,%11100000,%00000000,%00000111,%11111000
+        fcb     %00111111,%10000000,%00000000,%00000001,%11111100
+        fcb     %00111111,%00000000,%00000000,%00000000,%11111100
+        fcb     %00111111,%00000000,%00000000,%00000000,%11111100
+        fcb     %00111111,%00000000,%00000000,%00000000,%11111100
+        fcb     %00111111,%00000000,%00000000,%00000000,%11111100
+        fcb     %00111111,%10000000,%00000000,%00000001,%11111100
+        fcb     %00011111,%11100000,%00000000,%00000111,%11111000
+        fcb     %00011111,%11111110,%00000000,%01111111,%11111000
+        fcb     %00000111,%11111111,%11111111,%11111111,%11100000
+        fcb     %00000011,%11111111,%11111111,%11111111,%11000000
+        fcb     %00000000,%11111111,%11111111,%11111111,%00000000
+        fcb     %00000000,%00111111,%11111111,%11111100,%00000000
+        fcb     %00000000,%00000011,%11111111,%11000000,%00000000
+        fcb     %00000000,%00000000,%00000000,%00000000,%00000000
 
 ; Circuits two through six are 40x22 road ribbons derived from the supplied
-; silhouettes. Grass islands and intrusions enforce each route while the first
-; six circuits share the MO5 bottom starting grid. Monaco's compact upper-right
-; island separates the outward and return lanes around that otherwise broad
-; loop.
-Circuit2TrackAscii:
-        fcc     ".........................############..."
-        fcc     "..................####################.."
-        fcc     ".............#########################.."
-        fcc     "...........##################....#####.."
-        fcc     ".........####################....#####.."
-        fcc     "........##############################.."
-        fcc     ".......#######....###################..."
-        fcc     "......######.....#######......######...."
-        fcc     "......#####.....######.######...###....."
-        fcc     ".....#####......#################......."
-        fcc     ".....####........##################....."
-        fcc     ".....####.........##################...."
-        fcc     ".....####...........####.....########..."
-        fcc     ".....####.......................#####..."
-        fcc     ".....#####......................#####..."
-        fcc     "......#####...................######...."
-        fcc     "......###########.......############...."
-        fcc     ".......############################....."
-        fcc     "........#########################......."
-        fcc     "..........#####################........."
-        fcc     "................##########.............."
-        fcc     "........................................"
+; silhouettes. Every road bounding box is centred in the green playfield to
+; the nearest full cell; an odd-sized bound necessarily lands half a cell from
+; exact centre. Grass islands and intrusions enforce each route. Monaco's
+; compact upper-right island separates the outward and return lanes.
+Circuit2TrackBits:
+        fcb     %00000000,%00000000,%00000000,%00000000,%00000000
+        fcb     %00000000,%00000000,%00000000,%11111111,%11110000
+        fcb     %00000000,%00000000,%01111111,%11111111,%11111000
+        fcb     %00000000,%00001111,%11111111,%11111111,%11111000
+        fcb     %00000000,%00111111,%11111111,%11110000,%11111000
+        fcb     %00000000,%11111111,%11111111,%11110000,%11111000
+        fcb     %00000001,%11111111,%11111111,%11111111,%11111000
+        fcb     %00000011,%11111000,%01111111,%11111111,%11110000
+        fcb     %00000111,%11100000,%11111110,%00000111,%11100000
+        fcb     %00000111,%11000001,%11111011,%11110001,%11000000
+        fcb     %00001111,%10000001,%11111111,%11111111,%00000000
+        fcb     %00001111,%00000000,%11111111,%11111111,%11000000
+        fcb     %00001111,%00000000,%01111111,%11111111,%11100000
+        fcb     %00001111,%00000000,%00011110,%00001111,%11110000
+        fcb     %00001111,%00000000,%00000000,%00000001,%11110000
+        fcb     %00001111,%10000000,%00000000,%00000001,%11110000
+        fcb     %00000111,%11000000,%00000000,%00000111,%11100000
+        fcb     %00000111,%11111111,%00000001,%11111111,%11100000
+        fcb     %00000011,%11111111,%11111111,%11111111,%11000000
+        fcb     %00000001,%11111111,%11111111,%11111111,%00000000
+        fcb     %00000000,%01111111,%11111111,%11111100,%00000000
+        fcb     %00000000,%00000001,%11111111,%10000000,%00000000
 
-Circuit3TrackAscii:
-        fcc     "........##.................#####........"
-        fcc     ".......####.............###########....."
-        fcc     "......######...........#############...."
-        fcc     "......######...........##############..."
-        fcc     ".....#########........#####....######..."
-        fcc     ".....###########......####.......#####.."
-        fcc     ".....####.########....####.......#####.."
-        fcc     ".....####..########...####........####.."
-        fcc     "....#####....#######..####........####.."
-        fcc     "....####......#######.####........####.."
-        fcc     "....####........##########........####.."
-        fcc     "....####..........########........####.."
-        fcc     "....####...........#######.......#####.."
-        fcc     ".....####...........#######......#####.."
-        fcc     ".....####............######.....#####..."
-        fcc     ".....#####............#####...#######..."
-        fcc     "......##############################...."
-        fcc     "......#############################....."
-        fcc     ".......###########################......"
-        fcc     "........########################........"
-        fcc     "........................................"
-        fcc     "........................................"
+Circuit3TrackBits:
+        fcb     %00000000,%00000000,%00000000,%00000000,%00000000
+        fcb     %00000001,%10000000,%00000000,%00111110,%00000000
+        fcb     %00000011,%11000000,%00000001,%11111111,%11000000
+        fcb     %00000111,%11100000,%00000011,%11111111,%11100000
+        fcb     %00000111,%11100000,%00000011,%11111111,%11110000
+        fcb     %00001111,%11111000,%00000111,%11000011,%11110000
+        fcb     %00001111,%11111110,%00000111,%10000000,%11111000
+        fcb     %00001111,%01111111,%10000111,%10000000,%11111000
+        fcb     %00001111,%00111111,%11000111,%10000000,%01111000
+        fcb     %00011111,%00001111,%11100111,%10000000,%01111000
+        fcb     %00011110,%00000111,%11110111,%10000000,%01111000
+        fcb     %00011110,%00000001,%11111111,%10000000,%01111000
+        fcb     %00011110,%00000000,%01111111,%10000000,%01111000
+        fcb     %00011110,%00000000,%00111111,%10000000,%11111000
+        fcb     %00001111,%00000000,%00011111,%11000000,%11111000
+        fcb     %00001111,%00000000,%00001111,%11000001,%11110000
+        fcb     %00001111,%10000000,%00000111,%11000111,%11110000
+        fcb     %00000111,%11111111,%11111111,%11111111,%11100000
+        fcb     %00000111,%11111111,%11111111,%11111111,%11000000
+        fcb     %00000011,%11111111,%11111111,%11111111,%10000000
+        fcb     %00000001,%11111111,%11111111,%11111110,%00000000
+        fcb     %00000000,%00000000,%00000000,%00000000,%00000000
 
-Circuit4TrackAscii:
-        fcc     "..........#########################....."
-        fcc     ".......#############################...."
-        fcc     "......###############################..."
-        fcc     ".....################################..."
-        fcc     ".....#####.....######............#####.."
-        fcc     "....#####.....#########...........####.."
-        fcc     "....#####.....###########.........####.."
-        fcc     "....####.....#############........####.."
-        fcc     "....####.....####...#######.......####.."
-        fcc     "....####.....####.....######......####.."
-        fcc     "....####.....####......#######....####.."
-        fcc     "....####.....####.......########..####.."
-        fcc     "....####.....####.........############.."
-        fcc     "....####.....####..........##########..."
-        fcc     "....#####....####............########..."
-        fcc     ".....####....####..............#####...."
-        fcc     ".....############...............####...."
-        fcc     "......###########................##....."
-        fcc     "......###########......................."
-        fcc     ".......#########........................"
-        fcc     "........................................"
-        fcc     "........................................"
+Circuit4TrackBits:
+        fcb     %00000000,%00000000,%00000000,%00000000,%00000000
+        fcb     %00000000,%01111111,%11111111,%11111111,%11000000
+        fcb     %00000011,%11111111,%11111111,%11111111,%11100000
+        fcb     %00000111,%11111111,%11111111,%11111111,%11110000
+        fcb     %00001111,%11111111,%11111111,%11111111,%11110000
+        fcb     %00001111,%10000011,%11110000,%00000000,%11111000
+        fcb     %00011111,%00000111,%11111100,%00000000,%01111000
+        fcb     %00011111,%00000111,%11111111,%00000000,%01111000
+        fcb     %00011110,%00001111,%11111111,%10000000,%01111000
+        fcb     %00011110,%00001111,%00011111,%11000000,%01111000
+        fcb     %00011110,%00001111,%00000111,%11100000,%01111000
+        fcb     %00011110,%00001111,%00000011,%11111000,%01111000
+        fcb     %00011110,%00001111,%00000001,%11111110,%01111000
+        fcb     %00011110,%00001111,%00000000,%01111111,%11111000
+        fcb     %00011110,%00001111,%00000000,%00111111,%11110000
+        fcb     %00011111,%00001111,%00000000,%00001111,%11110000
+        fcb     %00001111,%00001111,%00000000,%00000011,%11100000
+        fcb     %00001111,%11111111,%00000000,%00000001,%11100000
+        fcb     %00000111,%11111111,%00000000,%00000000,%11000000
+        fcb     %00000111,%11111111,%00000000,%00000000,%00000000
+        fcb     %00000011,%11111110,%00000000,%00000000,%00000000
+        fcb     %00000000,%00000000,%00000000,%00000000,%00000000
 
-Circuit5TrackAscii:
-        fcc     ".........######################........."
-        fcc     "......#############################....."
-        fcc     ".....###############################...."
-        fcc     ".....################################..."
-        fcc     "....######.....................######..."
-        fcc     "....####.........................#####.."
-        fcc     "....######.....##########........#####.."
-        fcc     "....#######################.......####.."
-        fcc     ".....#######################......####.."
-        fcc     "......#######################.....####.."
-        fcc     ".........######......########.....####.."
-        fcc     ".............###############......####.."
-        fcc     "............###############......#####.."
-        fcc     "...........##############........#####.."
-        fcc     "..........############..........#####..."
-        fcc     "..........####................#######..."
-        fcc     "..........##########################...."
-        fcc     "..........#########################....."
-        fcc     "..........#######################......."
-        fcc     "...........####################........."
-        fcc     "........................................"
-        fcc     "........................................"
+Circuit5TrackBits:
+        fcb     %00000000,%00000000,%00000000,%00000000,%00000000
+        fcb     %00000000,%11111111,%11111111,%11111100,%00000000
+        fcb     %00000111,%11111111,%11111111,%11111111,%11000000
+        fcb     %00001111,%11111111,%11111111,%11111111,%11100000
+        fcb     %00001111,%11111111,%11111111,%11111111,%11110000
+        fcb     %00011111,%10000000,%00000000,%00000011,%11110000
+        fcb     %00011110,%00000000,%00000000,%00000000,%11111000
+        fcb     %00011111,%10000011,%11111111,%00000000,%11111000
+        fcb     %00011111,%11111111,%11111111,%11000000,%01111000
+        fcb     %00001111,%11111111,%11111111,%11100000,%01111000
+        fcb     %00000111,%11111111,%11111111,%11110000,%01111000
+        fcb     %00000000,%11111100,%00001111,%11110000,%01111000
+        fcb     %00000000,%00001111,%11111111,%11100000,%01111000
+        fcb     %00000000,%00011111,%11111111,%11000000,%11111000
+        fcb     %00000000,%00111111,%11111111,%00000000,%11111000
+        fcb     %00000000,%01111111,%11111000,%00000001,%11110000
+        fcb     %00000000,%01111000,%00000000,%00000111,%11110000
+        fcb     %00000000,%01111111,%11111111,%11111111,%11100000
+        fcb     %00000000,%01111111,%11111111,%11111111,%11000000
+        fcb     %00000000,%01111111,%11111111,%11111111,%00000000
+        fcb     %00000000,%00111111,%11111111,%11111100,%00000000
+        fcb     %00000000,%00000000,%00000000,%00000000,%00000000
 
-Circuit6TrackAscii:
-        fcc     "........##................###..........."
-        fcc     ".......######............########......."
-        fcc     ".......#########.........#########......"
-        fcc     "......###########.......############...."
-        fcc     ".....####..######......####...#######..."
-        fcc     ".....####.....###......####......####..."
-        fcc     ".....####.....####....####.......####..."
-        fcc     ".....###......###########.........###..."
-        fcc     "....####.......##########.........####.."
-        fcc     "....####........########..........####.."
-        fcc     "....####.........#####............####.."
-        fcc     "....####..........................####.."
-        fcc     ".....###...........#####..........###..."
-        fcc     ".....####.........########.......####..."
-        fcc     ".....####.......############.....####..."
-        fcc     ".....####......##############....####..."
-        fcc     "......#############.....############...."
-        fcc     ".......###########........#########....."
-        fcc     ".......#########............#######....."
-        fcc     "........#######..............#####......"
-        fcc     "........................................"
-        fcc     "........................................"
+Circuit6TrackBits:
+        fcb     %00000000,%00000000,%00000000,%00000000,%00000000
+        fcb     %00000011,%10000000,%00000000,%01111111,%00000000
+        fcb     %00000111,%11110000,%00000000,%11111111,%10000000
+        fcb     %00000111,%11111110,%00000000,%11111111,%11100000
+        fcb     %00001111,%11111111,%00000001,%11111111,%11110000
+        fcb     %00011111,%00111111,%00000011,%11000111,%11111000
+        fcb     %00011111,%00000111,%00000011,%11000000,%11111000
+        fcb     %00011111,%00000111,%10000111,%10000000,%11111000
+        fcb     %00011110,%00000111,%11111111,%00000000,%01111000
+        fcb     %00111110,%00000011,%11111111,%00000000,%01111100
+        fcb     %00111110,%00000001,%11111110,%00000000,%01111100
+        fcb     %00111110,%00000000,%11111000,%00000000,%01111100
+        fcb     %00111110,%00000000,%00000000,%00000000,%01111100
+        fcb     %00011110,%00000000,%00111110,%00000000,%01111000
+        fcb     %00011111,%00000000,%01111111,%10000000,%11111000
+        fcb     %00011111,%00000001,%11111111,%11100000,%11111000
+        fcb     %00011111,%00000011,%11111111,%11110000,%11111000
+        fcb     %00001111,%11111111,%11000001,%11111111,%11110000
+        fcb     %00000111,%11111111,%11000001,%11111111,%11100000
+        fcb     %00000111,%11111111,%10000000,%01111111,%11100000
+        fcb     %00000011,%11111110,%00000000,%00011111,%11000000
+        fcb     %00000001,%11111100,%00000000,%00001111,%10000000
 
 ; Circuit seven uses a vertical ramp jump across its horizontal road. Both
 ; routes remain visible in the common map; feature collision requires the
 ; north/south route to be airborne through the crossing.
-Circuit7TrackAscii:
-        fcc     ".........................########......."
-        fcc     ".....................################..."
-        fcc     "....................#################..."
-        fcc     "...................###################.."
-        fcc     "..................##########....#######."
-        fcc     "..................######..........#####."
-        fcc     "..................#####............####."
-        fcc     "..................####...........######."
-        fcc     "......################################.."
-        fcc     "....##################################.."
-        fcc     "..####################################.."
-        fcc     "..#################################....."
-        fcc     "..######..........####.................."
-        fcc     ".#####...........#####.................."
-        fcc     ".#####...........#####.................."
-        fcc     ".#####..........#####..................."
-        fcc     ".######......########..................."
-        fcc     ".###################...................."
-        fcc     "..##################...................."
-        fcc     "...##############......................."
-        fcc     "....##########.........................."
-        fcc     "........................................"
+Circuit7TrackBits:
+        fcb     %00000000,%00000000,%00000000,%00000000,%00000000
+        fcb     %00000000,%00000000,%00000000,%01111111,%10000000
+        fcb     %00000000,%00000000,%00000111,%11111111,%11111000
+        fcb     %00000000,%00000000,%00001111,%11111111,%11111000
+        fcb     %00000000,%00000000,%00011111,%11111111,%11111100
+        fcb     %00000000,%00000000,%00111111,%11110000,%11111110
+        fcb     %00000000,%00000000,%00111111,%00000000,%00111110
+        fcb     %00000000,%00000000,%00111110,%00000000,%00011110
+        fcb     %00000000,%00000000,%00111100,%00000000,%01111110
+        fcb     %00000011,%11111111,%11111111,%11111111,%11111100
+        fcb     %00001111,%11111111,%11111111,%11111111,%11111100
+        fcb     %00111111,%11111111,%11111111,%11111111,%11111100
+        fcb     %00111111,%11111111,%11111111,%11111111,%11100000
+        fcb     %00111111,%00000000,%00111100,%00000000,%00000000
+        fcb     %01111100,%00000000,%01111100,%00000000,%00000000
+        fcb     %01111100,%00000000,%01111100,%00000000,%00000000
+        fcb     %01111100,%00000000,%11111000,%00000000,%00000000
+        fcb     %01111110,%00000111,%11111000,%00000000,%00000000
+        fcb     %01111111,%11111111,%11110000,%00000000,%00000000
+        fcb     %00111111,%11111111,%11110000,%00000000,%00000000
+        fcb     %00011111,%11111111,%10000000,%00000000,%00000000
+        fcb     %00001111,%11111100,%00000000,%00000000,%00000000
 
 ; Circuit eight follows the supplied ramp reference. The two-cell break in the
 ; upper connector is deliberately blocked and must be cleared in the air.
-Circuit8TrackAscii:
-        fcc     ".......########........................."
-        fcc     "...################....................."
-        fcc     "...################....................."
-        fcc     "..#################....................."
-        fcc     "..######....#######....................."
-        fcc     ".#####.........#####...................."
-        fcc     ".#####.........######..##########......."
-        fcc     ".####..........######..############....."
-        fcc     ".####...........#####..##############..."
-        fcc     ".####............####..##############..."
-        fcc     ".####..........................######..."
-        fcc     ".####............................#####.."
-        fcc     ".####.............................####.."
-        fcc     ".####............................#####.."
-        fcc     ".#####...........................#####.."
-        fcc     ".######.........................#####..."
-        fcc     "..###############............########..."
-        fcc     "...#################################...."
-        fcc     "....################################...."
-        fcc     "....#############################......."
-        fcc     "........######################.........."
-        fcc     "........................................"
+Circuit8TrackBits:
+        fcb     %00000000,%00000000,%00000000,%00000000,%00000000
+        fcb     %00000000,%11111111,%00000000,%00000000,%00000000
+        fcb     %00001111,%11111111,%11110000,%00000000,%00000000
+        fcb     %00001111,%11111111,%11110000,%00000000,%00000000
+        fcb     %00011111,%11111111,%11110000,%00000000,%00000000
+        fcb     %00011111,%10000111,%11110000,%00000000,%00000000
+        fcb     %00111110,%00000000,%11111000,%00000000,%00000000
+        fcb     %00111110,%00000000,%11111100,%11111111,%11000000
+        fcb     %00111100,%00000000,%11111100,%11111111,%11110000
+        fcb     %00111100,%00000000,%01111100,%11111111,%11111100
+        fcb     %00111100,%00000000,%00111100,%11111111,%11111100
+        fcb     %00111100,%00000000,%00000000,%00000000,%11111100
+        fcb     %00111100,%00000000,%00000000,%00000000,%00111110
+        fcb     %00111100,%00000000,%00000000,%00000000,%00011110
+        fcb     %00111100,%00000000,%00000000,%00000000,%00111110
+        fcb     %00111110,%00000000,%00000000,%00000000,%00111110
+        fcb     %00111111,%00000000,%00000000,%00000000,%01111100
+        fcb     %00011111,%11111111,%11000000,%00000011,%11111100
+        fcb     %00001111,%11111111,%11111111,%11111111,%11111000
+        fcb     %00000111,%11111111,%11111111,%11111111,%11111000
+        fcb     %00000111,%11111111,%11111111,%11111111,%11000000
+        fcb     %00000000,%01111111,%11111111,%11111110,%00000000
 
 CircuitTrackPointers:
-        fdb     Circuit1TrackAscii,Circuit2TrackAscii,Circuit3TrackAscii,Circuit4TrackAscii
-        fdb     Circuit5TrackAscii,Circuit6TrackAscii,Circuit7TrackAscii,Circuit8TrackAscii
+        fdb     Circuit1TrackBits,Circuit2TrackBits,Circuit3TrackBits,Circuit4TrackBits
+        fdb     Circuit5TrackBits,Circuit6TrackBits,Circuit7TrackBits,Circuit8TrackBits
+
+; MO5 colour attributes store foreground in the high nibble and background in
+; the low nibble. Each circuit entry is grass texture, road, curb, then line.
+; Monza retains the original scheme; Singapore deliberately uses blue asphalt
+; and a dark verge, while Zandvoort uses the hardware's sand colour.
+CircuitPalettes:
+        fcb     $8A,$08,$E8,$78         ; Monza: classic green and grey
+        fcb     $4C,$08,$F8,$78         ; Monaco: harbour blue and orange
+        fcb     $D9,$04,$B4,$74         ; Suzuka: cherry blossom, blue road, cream curbs
+        fcb     $A2,$08,$E8,$78         ; Spa: deep forest green
+        fcb     $BF,$80,$B0,$70         ; Imola: terracotta, black asphalt, cream curbs
+        fcb     $6E,$08,$48,$38         ; Interlagos: lagoon aqua, blue curbs, yellow markings
+        fcb     $C0,$04,$E4,$74         ; Singapore: night blue
+        fcb     $8B,$08,$F8,$78         ; Zandvoort: sand and orange
 
 ; A set collision bit is drivable.
 TrackCollisionTiles:
@@ -383,40 +463,54 @@ TrackCollisionTiles:
         fcb     $C0,$E0,$F0,$F8,$FC,$FE,$FF,$FF
 PixelBitMasks:
         fcb     $80,$40,$20,$10,$08,$04,$02,$01
+SurfaceWideMasks:
+        fcb     $C0,$60,$30,$18,$0C,$06,$03,$01
 
-; Four title racers occupy the first two rows. Their disjoint speed bands keep
-; every color moving at a visibly different pace even as targets vary.
+; Track-local offsets place feedback just behind the car for all 16 headings.
+; Adding them to the car's (3,3) centre keeps every result inside 320x176.
+SurfaceRearOffsetX:
+        fcb     -3,-3,-2,-1,0,1,2,3,3,3,2,1,0,-1,-2,-3
+SurfaceRearOffsetY:
+        fcb     0,-1,-2,-3,-3,-3,-2,-1,0,1,2,3,3,3,2,1
+
+; Four title racers occupy the first two rows. Each row updates on alternate
+; video frames, so these doubled steps retain the original on-screen pace.
 TitleCarStartX:
         fdb     312*8,232*8,152*8,72*8
 TitleCarRows:
         fcb     0,1,0,1
 TitleCarInitialSpeeds:
-        fcb     8,12,16,20
+        fcb     16,24,32,40
 
-; Starting grids, in 1/8-pixel fixed point. Every circuit keeps the same
-; stagger and line clearance as Monza, while its X positions follow the clear
-; cross-section selected on that circuit's lower straight.
+; Starting grids, in 1/8-pixel fixed point. Every circuit keeps Monza's stagger
+; and line clearance while both axes follow its centred lower straight.
 Circuit1CarStartX:
         fdb     124*8,144*8,144*8,124*8
 Circuit2CarStartX:
-        fdb     124*8,144*8,144*8,124*8
+        fdb     123*8,143*8,143*8,123*8
 Circuit3CarStartX:
-        fdb     180*8,200*8,200*8,180*8
+        fdb     179*8,199*8,199*8,179*8
 Circuit4CarStartX:
-        fdb     60*8,80*8,80*8,60*8
+        fdb     59*8,79*8,79*8,59*8
 Circuit5CarStartX:
-        fdb     172*8,192*8,192*8,172*8
+        fdb     171*8,191*8,191*8,171*8
 Circuit6CarStartX:
-        fdb     68*8,88*8,88*8,68*8
+        fdb     67*8,87*8,87*8,67*8
 Circuit7CarStartX:
         fdb     76*8,96*8,96*8,76*8
 Circuit8CarStartX:
-        fdb     124*8,144*8,144*8,124*8
+        fdb     125*8,145*8,145*8,125*8
 CircuitCarStartXPointers:
         fdb     Circuit1CarStartX,Circuit2CarStartX,Circuit3CarStartX,Circuit4CarStartX
         fdb     Circuit5CarStartX,Circuit6CarStartX,Circuit7CarStartX,Circuit8CarStartX
-CarStartY:
+Circuit1CarStartY:
         fdb     148*8,138*8,148*8,138*8
+CircuitShiftedCarStartY:
+        fdb     156*8,146*8,156*8,146*8
+CircuitCarStartYPointers:
+        fdb     Circuit1CarStartY,CircuitShiftedCarStartY,CircuitShiftedCarStartY
+        fdb     CircuitShiftedCarStartY,CircuitShiftedCarStartY,CircuitShiftedCarStartY
+        fdb     CircuitShiftedCarStartY,CircuitShiftedCarStartY
 CarStartHeading:
         fcb     0,0,0,0
 CarColors:
@@ -425,40 +519,41 @@ CarColors:
 CarCruiseSpeed:
         fcb     0,48,44,52
 
-; Eight broad-road candidates per circuit. A randomized odd stride selects
-; two distinct cells for persistent oil spills each heat.
+; Eight broad-road candidates per circuit. Consecutive entries, including the
+; wraparound pair, are at least OBSTACLE_MIN_MANHATTAN_DISTANCE cells apart.
+; A randomized start therefore selects two distinct, well-separated spills.
 Circuit1ObstacleCandidateX:
-        fcb     33,28,23,18,13,6,4,34
+        fcb     33,23,6,28,4,18,34,13
 Circuit1ObstacleCandidateY:
-        fcb     11,5,4,4,5,9,11,9
+        fcb     11,4,9,5,11,4,9,5
 Circuit2ObstacleCandidateX:
-        fcb     30,25,34,25,20,16,8,16
+        fcb     29,15,24,33,19,15,24,7
 Circuit2ObstacleCandidateY:
-        fcb     11,10,3,5,7,4,8,18
+        fcb     12,5,11,4,8,19,6,9
 Circuit3ObstacleCandidateX:
-        fcb     34,35,34,24,24,17,12,7
+        fcb     33,23,34,11,33,16,6,23
 Circuit3ObstacleCandidateY:
-        fcb     14,8,3,3,8,8,6,14
+        fcb     15,4,9,7,4,9,15,9
 Circuit4ObstacleCandidateX:
-        fcb     14,15,16,21,26,35,35,31
+        fcb     13,25,15,34,20,34,14,30
 Circuit4ObstacleCandidateY:
-        fcb     14,7,1,6,10,13,8,2
+        fcb     15,11,2,14,7,9,8,3
 Circuit5ObstacleCandidateX:
-        fcb     34,35,34,23,23,11,10,19
+        fcb     33,22,34,9,33,18,10,22
 Circuit5ObstacleCandidateY:
-        fcb     14,8,3,2,7,1,8,12
+        fcb     15,3,9,9,4,13,2,8
 Circuit6ObstacleCandidateX:
-        fcb     7,18,15,25,34,31,35,11
+        fcb     6,14,30,17,34,10,33,24
 Circuit6ObstacleCandidateY:
-        fcb     14,9,5,4,14,3,6,2
+        fcb     15,6,4,10,7,3,15,5
 Circuit7ObstacleCandidateX:
-        fcb     14,24,20,25,33,37,34,9
+        fcb     14,25,9,33,24,37,20,34
 Circuit7ObstacleCandidateY:
-        fcb     10,10,4,3,2,5,9,9
+        fcb     11,4,10,3,11,6,5,10
 Circuit8ObstacleCandidateX:
-        fcb     27,33,13,8,4,3,30,4
+        fcb     28,14,4,18,34,9,31,5
 Circuit8ObstacleCandidateY:
-        fcb     8,9,3,2,5,10,8,2
+        fcb     9,4,11,3,10,3,9,6
 CircuitObstacleCandidateXPointers:
         fdb     Circuit1ObstacleCandidateX,Circuit2ObstacleCandidateX
         fdb     Circuit3ObstacleCandidateX,Circuit4ObstacleCandidateX
@@ -470,9 +565,16 @@ CircuitObstacleCandidateYPointers:
         fdb     Circuit5ObstacleCandidateY,Circuit6ObstacleCandidateY
         fdb     Circuit7ObstacleCandidateY,Circuit8ObstacleCandidateY
 
+; Reducing the nonzero 255-state LFSR modulo three makes these combinations
+; exactly uniform over its complete period.
+ObstacleTypesByCombination:
+        fcb     OBSTACLE_TYPE_OIL,OBSTACLE_TYPE_OIL
+        fcb     OBSTACLE_TYPE_WATER,OBSTACLE_TYPE_WATER
+        fcb     OBSTACLE_TYPE_OIL,OBSTACLE_TYPE_WATER
+
 ; Ordered targets trace a safe racing line for each circuit. The last target
-; sits on or immediately beyond the finish line so wrapping to target zero is
-; also the completed-lap event. The twin-lobes circuit uses 32 points to
+; shares the finish line's X coordinate so wrapping to target zero is also the
+; visible completed-lap event. The twin-lobes circuit uses 32 points to
 ; negotiate its four narrow diagonal connectors; the other circuits use 16.
 Circuit1AiWaypointX:
         fdb     220,250,260,270,270,260,250,160
@@ -485,55 +587,55 @@ Circuit1AiWaypointSpeed:
         fcb     50,36,34,34,34,36,42,50
 
 Circuit2AiWaypointX:
-        fdb     228,268,276,204,164,140,196,268
-        fdb     284,228,116,76,52,52,92,164
+        fdb     220,260,268,196,156,132,188,260
+        fdb     276,220,108,68,44,44,84,152
 Circuit2AiWaypointY:
-        fcb     140,124,100,76,84,68,36,52
-        fcb     12,12,28,44,76,108,140,148
+        fcb     148,132,108,84,92,76,44,60
+        fcb     20,20,36,52,84,116,148,156
 Circuit2AiWaypointSpeed:
         fcb     46,34,30,38,34,30,34,30
         fcb     30,46,46,38,38,34,38,46
 
 Circuit3AiWaypointX:
-        fdb     268,284,284,268,228,196,188,196
-        fdb     140,84,68,52,44,68,92,236
+        fdb     260,276,276,260,220,188,180,188
+        fdb     132,76,60,44,36,60,84,208
 Circuit3AiWaypointY:
-        fcb     124,92,52,20,12,20,84,116
-        fcb     68,36,12,44,84,140,140,140
+        fcb     132,100,60,28,20,28,92,124
+        fcb     76,44,20,52,92,148,148,148
 Circuit3AiWaypointSpeed:
         fcb     38,38,38,34,38,30,38,30
         fcb     46,38,30,46,38,30,46,38
 
 Circuit4AiWaypointX:
-        fdb     116,116,132,172,212,252,268,284
-        fdb     284,268,92,60,44,44,60,92
+        fdb     108,108,124,164,204,244,260,276
+        fdb     276,260,84,52,36,36,52,88
 Circuit4AiWaypointY:
-        fcb     140,60,36,52,84,108,124,84
-        fcb     36,12,12,20,52,100,140,140
+        fcb     148,68,44,60,92,116,132,92
+        fcb     44,20,20,28,60,108,148,148
 Circuit4AiWaypointSpeed:
         fcb     30,38,30,46,46,46,30,38
         fcb     38,34,46,34,38,38,30,46
 
 Circuit5AiWaypointX:
-        fdb     268,284,284,268,220,92,52,52
-        fdb     92,188,212,188,108,92,92,228
+        fdb     260,276,276,260,212,84,44,44
+        fdb     84,180,204,180,100,84,84,200
 Circuit5AiWaypointY:
-        fcb     124,92,52,20,12,12,20,60
-        fcb     68,60,76,92,100,116,140,140
+        fcb     132,100,60,28,20,20,28,68
+        fcb     76,68,84,100,108,124,148,148
 Circuit5AiWaypointSpeed:
         fcb     34,38,38,34,46,46,30,30
         fcb     46,38,30,38,38,34,30,38
 
 Circuit6AiWaypointX:
-        fdb     116,124,132,148,172,188,200,216
-        fdb     220,268,272,284,280,272,252,220
-        fdb     196,184,164,140,124,116,100,76
-        fdb     56,44,44,44,52,61,60,108
+        fdb     108,116,124,140,164,180,192,208
+        fdb     212,260,264,276,272,264,244,212
+        fdb     188,176,156,132,116,108,92,68
+        fdb     48,36,36,36,44,53,52,96
 Circuit6AiWaypointY:
-        fcb     136,128,120,112,108,112,124,128
-        fcb     136,140,124,100,44,24,24,12
-        fcb     28,52,64,68,56,32,16,12
-        fcb     24,48,76,108,128,128,140,140
+        fcb     144,136,128,120,116,120,132,136
+        fcb     144,148,132,108,52,32,32,20
+        fcb     36,60,72,76,64,40,24,20
+        fcb     32,56,84,116,136,136,148,148
 Circuit6AiWaypointSpeed:
         fcb     30,30,34,38,30,30,34,38
         fcb     38,34,38,38,34,30,34,38
@@ -542,20 +644,20 @@ Circuit6AiWaypointSpeed:
 
 Circuit7AiWaypointX:
         fdb     120,152,160,160,208,272,296,280
-        fdb     160,112,56,32,32,48,96,120
+        fdb     160,112,56,32,32,48,96,112
 Circuit7AiWaypointY:
-        fcb     136,120,56,32,16,16,48,80
-        fcb     80,80,88,88,120,152,152,136
+        fcb     144,128,64,40,24,24,56,88
+        fcb     88,88,96,96,128,160,160,144
 Circuit7AiWaypointSpeed:
         fcb     46,38,38,36,42,46,34,34
         fcb     44,38,40,34,34,40,46,46
 
 Circuit8AiWaypointX:
-        fdb     224,272,288,280,248,216,152,136
-        fdb     112,32,24,24,40,80,120,160
+        fdb     232,280,296,288,256,224,160,144
+        fdb     120,40,32,32,48,88,128,168
 Circuit8AiWaypointY:
-        fcb     152,136,104,80,64,64,64,40
-        fcb     16,16,56,112,144,152,152,152
+        fcb     160,144,112,88,72,72,72,48
+        fcb     24,24,64,120,152,160,160,160
 Circuit8AiWaypointSpeed:
         fcb     46,38,34,38,50,50,48,38
         fcb     42,46,34,38,38,42,48,48
@@ -576,7 +678,8 @@ CircuitAiWaypointSpeedPointers:
         fdb     Circuit7AiWaypointSpeed
         fdb     Circuit8AiWaypointSpeed
 
-; Eight ordered gates follow each circuit's enforced ribbon, ending at finish.
+; Eight ordered gates follow each circuit's enforced ribbon. Every final gate
+; shares its rendered finish stripe's X coordinate.
 ; The denser sequence puts a missed-checkpoint sentinel shortly after every
 ; ambiguous merge instead of deferring the warning to the end of a long leg.
 Circuit1PlayerGateX:
@@ -584,33 +687,33 @@ Circuit1PlayerGateX:
 Circuit1PlayerGateY:
         fcb     140,100,52,24,34,70,116,140
 Circuit2PlayerGateX:
-        fdb     268,204,140,183,268,116,52,164
+        fdb     260,196,132,175,260,108,44,152
 Circuit2PlayerGateY:
-        fcb     124,76,76,36,12,28,108,148
+        fcb     132,84,84,44,20,36,116,156
 Circuit3PlayerGateX:
-        fdb     284,268,196,164,108,52,68,236
+        fdb     276,260,188,156,100,44,60,208
 Circuit3PlayerGateY:
-        fcb     92,20,20,92,52,44,140,140
+        fcb     100,28,28,100,60,60,148,148
 Circuit4PlayerGateX:
-        fdb     116,140,228,284,268,60,44,92
+        fdb     108,132,220,276,260,52,36,88
 Circuit4PlayerGateY:
-        fcb     84,44,92,84,12,20,100,140
+        fcb     92,52,100,92,20,28,108,148
 Circuit5PlayerGateX:
-        fdb     284,268,92,52,192,140,92,224
+        fdb     276,260,84,44,184,132,84,200
 Circuit5PlayerGateY:
-        fcb     92,20,12,60,92,100,112,140
+        fcb     100,28,20,68,100,108,120,148
 Circuit6PlayerGateX:
-        fdb     164,216,284,220,140,76,44,108
+        fdb     156,208,276,212,132,68,36,96
 Circuit6PlayerGateY:
-        fcb     108,128,100,12,68,12,108,140
+        fcb     116,136,108,20,76,20,116,148
 Circuit7PlayerGateX:
-        fdb     160,160,272,280,112,32,48,128
+        fdb     160,160,272,280,112,32,48,112
 Circuit7PlayerGateY:
-        fcb     112,32,16,80,80,88,152,152
+        fcb     120,40,24,88,88,96,160,160
 Circuit8PlayerGateX:
-        fdb     272,280,216,136,32,24,80,176
+        fdb     280,288,224,144,40,32,88,168
 Circuit8PlayerGateY:
-        fcb     136,80,64,40,16,112,152,152
+        fcb     144,88,72,48,24,120,160,160
 
 CircuitPlayerGateXPointers:
         fdb     Circuit1PlayerGateX,Circuit2PlayerGateX,Circuit3PlayerGateX,Circuit4PlayerGateX
@@ -634,33 +737,33 @@ Circuit1PlayerRecoveryX:
 Circuit1PlayerRecoveryY:
         fcb     140,100,52,24,34,70,116,140
 Circuit2PlayerRecoveryX:
-        fdb     268,204,140,183,268,116,52,164
+        fdb     260,196,132,175,260,108,44,152
 Circuit2PlayerRecoveryY:
-        fcb     124,76,76,36,12,28,108,148
+        fcb     132,84,84,44,20,36,116,156
 Circuit3PlayerRecoveryX:
-        fdb     284,268,196,164,108,52,68,236
+        fdb     276,260,188,156,100,44,60,208
 Circuit3PlayerRecoveryY:
-        fcb     92,20,20,92,52,44,140,140
+        fcb     100,28,28,100,60,60,148,148
 Circuit4PlayerRecoveryX:
-        fdb     116,140,228,284,268,60,44,92
+        fdb     108,132,220,276,260,52,36,88
 Circuit4PlayerRecoveryY:
-        fcb     84,44,92,84,12,20,100,140
+        fcb     92,52,100,92,20,28,108,148
 Circuit5PlayerRecoveryX:
-        fdb     284,268,92,52,192,140,92,224
+        fdb     276,260,84,44,184,132,84,200
 Circuit5PlayerRecoveryY:
-        fcb     92,20,12,60,92,100,112,140
+        fcb     100,28,20,68,100,108,120,148
 Circuit6PlayerRecoveryX:
-        fdb     164,216,284,220,140,76,44,108
+        fdb     156,208,276,212,132,68,36,96
 Circuit6PlayerRecoveryY:
-        fcb     108,128,100,12,68,12,108,140
+        fcb     116,136,108,20,76,20,116,148
 Circuit7PlayerRecoveryX:
-        fdb     160,160,272,280,112,32,48,128
+        fdb     160,160,272,280,112,32,48,112
 Circuit7PlayerRecoveryY:
-        fcb     112,32,16,80,80,88,152,152
+        fcb     120,40,24,88,88,96,160,160
 Circuit8PlayerRecoveryX:
-        fdb     272,280,216,136,32,24,80,176
+        fdb     280,288,224,144,40,32,88,168
 Circuit8PlayerRecoveryY:
-        fcb     136,80,64,40,16,112,152,152
+        fcb     144,88,72,48,24,120,160,160
 ; Each gate heading is both its required crossing direction and the direction
 ; restored after a helicopter landing at that gate.
 Circuit1PlayerGateHeading:
@@ -710,25 +813,25 @@ CircuitPlayerGateHeadingPointers:
 
 ; Static racing guidance is data-driven so markings always land on the road.
 CircuitFinishColumn:
-        fcb     20,20,27,12,26,13,14,20
+        fcb     20,19,26,11,25,12,14,21
 CircuitFinishTopRow:
-        fcb     16,17,16,16,16,16,16,17
+        fcb     16,18,17,17,17,17,17,18
 ; Exclusive lower bounds extend every stripe through the last road cell so the
 ; checker pattern meets both curbs of the selected lower straight.
 CircuitFinishBottomRow:
-        fcb     21,21,20,20,20,20,20,21
+        fcb     21,22,21,21,21,22,21,22
 CircuitArrow1Column:
-        fcb     27,24,24,10,24,12,28,22
+        fcb     27,23,23,9,23,11,28,23
 CircuitArrow1Row:
-        fcb     16,18,18,18,18,18,10,18
+        fcb     16,19,19,19,19,19,11,19
 CircuitArrow1Direction:
         fcb     TRACK_ARROW_RIGHT,TRACK_ARROW_RIGHT,TRACK_ARROW_RIGHT
         fcb     TRACK_ARROW_RIGHT,TRACK_ARROW_RIGHT,TRACK_ARROW_RIGHT
         fcb     TRACK_ARROW_LEFT,TRACK_ARROW_RIGHT
 CircuitArrow2Column:
-        fcb     12,20,28,20,20,29,10,28
+        fcb     12,19,27,19,19,28,10,29
 CircuitArrow2Row:
-        fcb     2,2,2,2,2,2,10,8
+        fcb     2,3,3,3,3,3,11,9
 CircuitArrow2Direction:
         fcb     TRACK_ARROW_LEFT,TRACK_ARROW_LEFT,TRACK_ARROW_LEFT
         fcb     TRACK_ARROW_LEFT,TRACK_ARROW_LEFT,TRACK_ARROW_LEFT

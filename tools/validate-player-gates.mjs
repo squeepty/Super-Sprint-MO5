@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { decodeTrackRows } from "./track-rows.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +8,7 @@ import { fileURLToPath } from "node:url";
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataSource = fs.readFileSync(path.join(projectRoot, "src/game/data.asm"), "utf8");
 const constantsSource = fs.readFileSync(path.join(projectRoot, "src/constants.asm"), "utf8");
+const physicsSource = fs.readFileSync(path.join(projectRoot, "src/game/physics.asm"), "utf8");
 
 function labelBlock(label) {
   const match = dataSource.match(
@@ -64,20 +66,28 @@ function directionIsValid(heading, expectedHeading) {
 
 const circuitCount = 8;
 const gateCount = constant("PLAYER_GATE_COUNT");
+const wrongDirectionCheckpoints = constant("WRONG_DIRECTION_CHECKPOINTS");
 const radiusX = constant("PLAYER_GATE_RADIUS_X");
 const radiusY = constant("PLAYER_GATE_RADIUS_Y");
-const startY = numbers("CarStartY", "fdb")[0] / 8;
+const finishRadiusX = constant("PLAYER_FINISH_GATE_RADIUS_X");
+const carWidth = constant("CAR_SPRITE_WIDTH");
 const recrossExpectedGate = numbers("CircuitPlayerRecrossExpectedGate", "fcb");
 const recrossAllowedGate = numbers("CircuitPlayerRecrossAllowedGate", "fcb");
+const finishColumns = numbers("CircuitFinishColumn", "fcb");
+const finishTopRows = numbers("CircuitFinishTopRow", "fcb");
+const finishBottomRows = numbers("CircuitFinishBottomRow", "fcb");
 const errors = [];
+
+function gateRadiusX(gate) {
+  return gate === gateCount - 1 ? finishRadiusX : radiusX;
+}
 
 if (recrossExpectedGate.length !== circuitCount || recrossAllowedGate.length !== circuitCount) {
   errors.push("recross-exception tables must contain one entry per circuit");
 }
 
 for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
-  const rows = [...labelBlock(`Circuit${circuit}TrackAscii`).matchAll(/fcc\s+"([.#]+)"/g)]
-    .map((match) => match[1]);
+  const rows = decodeTrackRows(labelBlock(`Circuit${circuit}TrackBits`));
   const gateX = numbers(`Circuit${circuit}PlayerGateX`, "fdb");
   const gateY = numbers(`Circuit${circuit}PlayerGateY`, "fcb");
   const recoveryX = numbers(`Circuit${circuit}PlayerRecoveryX`, "fdb");
@@ -106,7 +116,7 @@ for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
       }
     }
     for (let other = gate + 1; other < gateCount; other += 1) {
-      if (Math.abs(gateX[gate] - gateX[other]) < radiusX * 2
+      if (Math.abs(gateX[gate] - gateX[other]) < gateRadiusX(gate) + gateRadiusX(other)
         && Math.abs(gateY[gate] - gateY[other]) < radiusY * 2) {
         errors.push(`circuit ${circuit} gate zones ${gate} and ${other} overlap`);
       }
@@ -118,7 +128,26 @@ for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
   // catch false warnings at corners, shared pavement, and adjacent sentinels.
   const waypointX = numbers(`Circuit${circuit}AiWaypointX`, "fdb");
   const waypointY = numbers(`Circuit${circuit}AiWaypointY`, "fcb");
+  const finishX = finishColumns[circuit - 1] * 8;
+  const finishTop = finishTopRows[circuit - 1] * 8;
+  const finishBottom = finishBottomRows[circuit - 1] * 8;
+  const finalGate = gateCount - 1;
+  if (gateX[finalGate] !== finishX
+    || recoveryX[finalGate] !== finishX
+    || waypointX.at(-1) !== finishX) {
+    errors.push(`circuit ${circuit} player/drone completion does not share finish X ${finishX}`);
+  }
+  if (gateY[finalGate] < finishTop
+    || gateY[finalGate] + 7 >= finishBottom
+    || waypointY.at(-1) < finishTop
+    || waypointY.at(-1) + 7 >= finishBottom) {
+    errors.push(`circuit ${circuit} player/drone completion is outside the finish stripe span`);
+  }
   const startX = numbers(`Circuit${circuit}CarStartX`, "fdb")[0] / 8;
+  const startY = numbers(
+    circuit === 1 ? "Circuit1CarStartY" : "CircuitShiftedCarStartY",
+    "fdb",
+  )[0] / 8;
   const route = [
     [startX, startY],
     ...waypointX.map((x, index) => [x, waypointY[index]]),
@@ -141,7 +170,8 @@ for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
       const x = startXValue + ((endX - startXValue) * step) / steps;
       const y = startYValue + ((endY - startYValue) * step) / steps;
       const zone = gateX.findIndex((gateXValue, gate) => (
-        Math.abs(gateXValue - x) < radiusX && Math.abs(gateY[gate] - y) < radiusY
+        Math.abs(gateXValue - x) < gateRadiusX(gate)
+          && Math.abs(gateY[gate] - y) < radiusY
       ));
 
       if (zone < 0) {
@@ -204,8 +234,42 @@ for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
 if (gateCount !== 8 || (gateCount & (gateCount - 1)) !== 0) {
   errors.push("player gate count must remain the eight-gate power-of-two sequence");
 }
+if (finishRadiusX !== carWidth) {
+  errors.push("finish radius must equal car width so completion starts at stripe overlap");
+}
+if (!/CheckPlayerGateZoneXPositive:\s+pshs\s+d\s+lda\s+PlayerGateProbe\s+cmpa\s+#PLAYER_GATE_COUNT-1\s+puls\s+d\s+bne\s+CheckPlayerGateZoneBroadX\s+cmpd\s+#PLAYER_FINISH_GATE_RADIUS_X/.test(physicsSource)) {
+  errors.push("runtime final-gate probe must use the finish-specific horizontal radius");
+}
 if (numbers("PlayerCheckpointProgress", "fcb").length !== gateCount) {
   errors.push("PlayerCheckpointProgress must match PLAYER_GATE_COUNT");
+}
+
+// A single physical gate can be rejected on entry and exit. Mirror the runtime
+// latch to ensure that encounter counts once, the next distinct wrong gate
+// warns, and valid forward progress resets the sequence.
+const wrongDirectionState = { count: 0, gate: 0xff };
+function recordWrongGate(gate) {
+  if (gate === wrongDirectionState.gate) return false;
+  wrongDirectionState.gate = gate;
+  wrongDirectionState.count = Math.min(
+    wrongDirectionCheckpoints,
+    wrongDirectionState.count + 1,
+  );
+  return wrongDirectionState.count >= wrongDirectionCheckpoints;
+}
+function resetWrongGates() {
+  wrongDirectionState.count = 0;
+  wrongDirectionState.gate = 0xff;
+}
+if (wrongDirectionCheckpoints !== 2
+  || recordWrongGate(4)
+  || recordWrongGate(4)
+  || !recordWrongGate(3)) {
+  errors.push("wrong-direction warning must require two distinct consecutive checkpoints");
+}
+resetWrongGates();
+if (recordWrongGate(2)) {
+  errors.push("valid checkpoint progress must reset the wrong-direction sequence");
 }
 
 // Regression path measured from race 1 false pos.mov: the player follows the
@@ -311,6 +375,15 @@ if (!imolaLegalTurnCovered
   errors.push("IMOLA gate 4 misses the recorded legal hairpin line");
 }
 
+// Y selects the human driver throughout the gate rules. A bare operand
+// silently addresses P1, even when P2 is the car under evaluation.
+const gateRules = physicsSource.split("UpdatePlayerLap:")[1].split("UpdatePlayerLapDone:")[0];
+for (const line of gateRules.split("\n")) {
+  if (/^\s+\w+\s+Player(?:GateIndex|GateZone|WrongDirectionCount|WrongDirectionGate)\s*$/.test(line)) {
+    errors.push(`gate rule reads or writes P1 unconditionally: ${line.trim()}`);
+  }
+}
+
 if (errors.length) {
   for (const error of errors) console.error(`error: ${error}`);
   process.exit(1);
@@ -318,6 +391,7 @@ if (errors.length) {
 
 console.log("Player gates validated");
 console.log("  8 circuits, 64 non-overlapping gate/recovery zones");
+console.log("  all player and drone completion points align with their visible finish stripe");
 console.log("  every authored centreline completes without a false warning");
 console.log("  MONACO upper-right shortcut exits an unaccepted branch gate");
 console.log("  SPA right-loop shortcut exits an unaccepted branch gate");

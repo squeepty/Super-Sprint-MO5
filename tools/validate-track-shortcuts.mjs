@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { decodeTrackRows } from "./track-rows.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,6 +74,7 @@ const circuitCount = 8;
 const gateCount = constant("PLAYER_GATE_COUNT");
 const radiusX = constant("PLAYER_GATE_RADIUS_X");
 const radiusY = constant("PLAYER_GATE_RADIUS_Y");
+const finishRadiusX = constant("PLAYER_FINISH_GATE_RADIUS_X");
 const trackWidth = constant("TRACK_PIXEL_WIDTH");
 const trackHeight = constant("TRACK_PIXEL_HEIGHT");
 const carWidth = constant("CAR_SPRITE_WIDTH");
@@ -81,7 +83,6 @@ const gridWidth = trackWidth - carWidth + 1;
 const gridHeight = trackHeight - carHeight + 1;
 const recrossExpected = numbers("CircuitPlayerRecrossExpectedGate", "fcb");
 const recrossAllowed = numbers("CircuitPlayerRecrossAllowedGate", "fcb");
-const startY = numbers("CarStartY", "fdb")[0] / 8;
 const errors = [];
 const reports = [];
 
@@ -89,6 +90,10 @@ function makeRoute(circuit) {
   const waypointX = numbers(`Circuit${circuit}AiWaypointX`, "fdb");
   const waypointY = numbers(`Circuit${circuit}AiWaypointY`, "fcb");
   const startX = numbers(`Circuit${circuit}CarStartX`, "fdb")[0] / 8;
+  const startY = numbers(
+    circuit === 1 ? "Circuit1CarStartY" : "CircuitShiftedCarStartY",
+    "fdb",
+  )[0] / 8;
   const points = [
     [startX, startY],
     ...waypointX.map((x, index) => [x, waypointY[index]]),
@@ -115,8 +120,7 @@ function makeRoute(circuit) {
 }
 
 function makeTrack(circuit) {
-  const rows = [...labelBlock(`Circuit${circuit}TrackAscii`).matchAll(/fcc\s+"([.#]+)"/g)]
-    .map((match) => match[1]);
+  const rows = decodeTrackRows(labelBlock(`Circuit${circuit}TrackBits`));
   const gateX = numbers(`Circuit${circuit}PlayerGateX`, "fdb");
   const gateY = numbers(`Circuit${circuit}PlayerGateY`, "fcb");
   const gateHeading = numbers(`Circuit${circuit}PlayerGateHeading`, "fcb");
@@ -129,7 +133,8 @@ function makeTrack(circuit) {
     }
   }
   const zoneAt = (x, y) => gateX.findIndex((gateXValue, gate) => (
-    Math.abs(gateXValue - x) < radiusX && Math.abs(gateY[gate] - y) < radiusY
+    Math.abs(gateXValue - x) < (gate === gateCount - 1 ? finishRadiusX : radiusX)
+      && Math.abs(gateY[gate] - y) < radiusY
   ));
   return { rows, gateX, gateY, gateHeading, valid, zoneAt };
 }
