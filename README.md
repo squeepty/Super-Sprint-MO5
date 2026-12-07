@@ -1,10 +1,7 @@
 # Super Sprint MO5
 
-A clean-room Thomson MO5 racing game inspired by Atari's
-single-screen *Super Sprint* racing format.
-
-The game contains no original ROM data or extracted artwork. It is written from
-scratch in 6809 assembly for the stock Thomson MO5.
+A Thomson MO5 racing game inspired by Atari's
+arcade classic *Super Sprint*
 
 ## Build
 
