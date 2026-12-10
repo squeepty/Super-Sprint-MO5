@@ -1,14 +1,13 @@
 # Architecture
 
-## Product target
+## Release layouts
 
-The target is an MO5-native single-screen racing game with the recognizable
-rhythm of *Super Sprint*: compact tracks, four cars, short multi-lap heats,
-and drone opponents.
-
-The implemented release is one or two human drivers in a four-car field, eight selectable
-tracks, three laps, and digital steering. It is a clean-room adaptation rather
-than cycle-accurate arcade emulation.
+Super Sprint MO5 is a single-screen MO5 racing game with eight selectable
+circuits, three-lap heats, and one or two humans in a four-car field.
+The v1 release packages the Wide build. Its circuits add passing room around
+the original routes and extend checkpoints across the added road. The separate Classic
+build selects the original maps, palettes, gate geometry, and drone pace.
+The assembler includes one set of eight maps per build. [Build commands](../README.md#build)
 
 ## Lessons carried from Tutankham
 
@@ -34,9 +33,10 @@ Track collision remains pixel-accurate:
 4. It selects a row with `y & 7` and a bit with `x & 7`.
 5. Car collision tests all four corners of the 8x8 footprint.
 
-The eight circuits currently encode one road/grass bit per cell. Each packed map
-occupies 110 bytes and expands to an 880-byte active map. The shared mask table
-also contains two curve shapes reserved for a richer tile encoding.
+Each circuit encodes one road/grass bit per cell. A packed map occupies
+110 bytes and expands to the 880-byte active map. The selector reads the same
+packed maps when drawing its previews. The shared mask table also contains two
+reserved curve shapes. [Track format](TRACK_FORMAT.md)
 
 ## Runtime layers
 
@@ -62,9 +62,8 @@ Each car uses:
 - signed heading-vector lookup tables scaled to 120% shared driving pace
 - acceleration, coasting, braking, and a compact speed cap
 - persistent rendering for unchanged zero-speed cars to avoid erase/redraw flicker
-- slot-specific drone pace. AI slot 1 uses a 230/256 waypoint speed scale.
-  Slots 1–3 reach bands 7, 7, and 6 on peak straights. Interlagos uses a
-  lower threshold for the fast-section bonus
+- per-slot waypoint targets with straight-line bonuses and a lower fast-section
+  threshold for Interlagos
 - committed overlapping movement with momentum loss but no bearing change for
   every car-to-car impact
 - extended car-to-car non-blocking grace for both impact participants, while
@@ -74,7 +73,7 @@ Each car uses:
 - internal-speed 61-63 flame recovery followed by a separate helicopter
   entering, carrying the car to its per-car centreline point, dropping it, and
   exiting the playfield
-- 27-frame ramp airtime recalibrated for the 120% movement vectors
+- 27 driving steps of ramp airtime
 - last-reached safe waypoints plus a non-helicopter centreline recovery
   watchdog for stalled drones
 - a short straight, non-colliding coast beyond the final line before stopping
@@ -96,9 +95,9 @@ redraws every static track tile touched by the old footprint immediately before
 cars are redrawn in stable priority order, keeping the unavoidable single-buffer
 blank interval short.
 
-Grass cells select among four sparse mid-tone patterns from their coordinates;
-the authored collision map remains unchanged. Track loading also selects four
-MO5 attributes for the circuit's textured grass, road, curbs, and markings.
+Grass cells select among four sparse dot patterns from their coordinates.
+Wide uses stronger dot colors on Suzuka, Spa, and Interlagos. Track loading
+selects four MO5 attributes for textured grass, road, curbs, and markings.
 Every static-cell path reads the active attributes, including oil/water spills,
 ramps, and the countdown gantry's rounded corners, so restoration cannot leak
 a previous circuit's palette. Three timed surface-feedback slots add tiny black
@@ -125,16 +124,21 @@ preserving speed; water halves speed without changing bearing. Static-cell
 restoration reselects each spill's art, so moving cars do not leave holes or
 trails in them.
 
-The major visual risk is the MO5 color plane: an attribute covers eight
-horizontal pixels. A car can temporarily recolor track pixels in the same byte.
-The art direction should use restrained track colors and verify representative
-curves before content production.
+An MO5 color attribute covers eight horizontal pixels. A passing car can
+temporarily recolor foreground pixels in the same byte, so draw priority and
+static-cell restoration determine which colors appear during an overlap.
 
 ## AI and lap rules
 
 Drone cars follow an ordered waypoint loop. The driver uses axis signs and
 integer slope thresholds to choose a target heading, steers one step on
-alternating updates, and adjusts speed toward the segment target.
+alternating driving steps, and adjusts speed toward the segment target.
+Wide heats schedule at most one extra drone step on alternate race updates.
+Over 20 updates, Cyan gets five extra steps, Green three, and Red two.
+Each step uses the usual steering, movement, collision, and ramp checks.
+`HumanCount` excludes human slots, so Red gets the boost in solo and uses
+standard human controls as P2. The title demo uses the base pace.
+[Drone pace and tuning](asm/game/ai.md#pace-control)
 
 Each human driver advances through eight directional gates in order. Two
 distinct wrong checkpoints in succession trigger that driver's two-second
@@ -152,17 +156,15 @@ and unfinished drivers never submit candidates. Eight words hold the records
 until restart. The selector and results show `BEST SS:HH` in 0.04-second
 steps, or `BEST --:--` before a record exists.
 
-## Timing and scope guard
+## Timing and audio
 
 The game waits for the gate array's `INITN` active-to-blank transition at
-`$A7E7` without depending on the monitor ROM's interrupt handlers. Title and
-countdown screens follow the 50 Hz video edge. The active race takes roughly
-30 ms on the stock 1 MHz CPU and therefore settles at one update every two
-video frames, or 25 Hz; its race clock, demo budget, and warning durations use
-that measured update rate so their displayed seconds remain wall-clock
-seconds. An overrun-aware blank wait avoids adding another whole frame when an
-update has already crossed into blank. Static-cell restoration bounds the
-moving-object redraw cost to the old car footprints.
+`$A7E7` with monitor interrupts masked. Title and countdown screens follow
+the 50 Hz video edge. The race clock, demo budget, warnings, and lap records
+use a nominal 25 race updates per second. Actual cadence depends on the work
+in each update. An overrun-aware blank wait avoids adding a whole frame when
+the update has already crossed into blank. Wide's extra drone step runs
+inside the shared race update, before the old car footprints are restored.
 The two race-clock glyphs redraw directly on each 25-update second boundary;
 position, speed, and lap glyphs retain their cheaper eight-update refresh.
 This keeps visible countdown steps uniform without repainting the clock several
@@ -177,13 +179,12 @@ band. When both move, each gets two of the four ambient cycles and P2 uses a
 higher pitch. The longest burst is six cycles with a 24-count half-period, about
 1.6 ms on the 1 MHz CPU, so audio remains inside the 40 ms active-race cadence.
 
-Moving gates, shortcuts, poppers, and upgrades remain outside this release.
-
 ## Memory contract
 
 The program loads at `$4000`. The stack starts at `$9FFF` and grows downward.
 The build rejects a binary reaching the initial `$9800` guard.
 
-Eight packed circuit maps occupy 880 bytes in total. The loader expands the
-selected circuit into a separate 880-byte active map. All cars share the
-heading masks. Waypoints, checkpoints, and hazards use per-track lists.
+The eight packed circuit maps in each build occupy 880 bytes in total. The
+loader expands the selected circuit into a separate 880-byte active map.
+All cars share the heading masks. Waypoints, checkpoints, and hazards use
+per-track lists.

@@ -1,27 +1,39 @@
 # Super Sprint MO5
 
-A Thomson MO5 racing game inspired by Atari's
-arcade classic *Super Sprint*
+A Thomson MO5 racing game inspired by Atari's arcade classic *Super Sprint*.
+Race three laps on eight circuits with one or two human drivers in a four-car field.
+
+## Play
+
+Attach the cassette in DCMOTO or another MO5 emulator and run the loader
+command. [Cassette](release_v1/super-sprint-mo5_v1.k7) · [Track overview](release_v1/track-overview_v1.png) · [Loader notes](release_v1/DCMOTO_LOAD_v1.txt)
+
+```text
+LOADM"",,R
+```
 
 ## Build
 
-Requirements:
+Builds require Node.js for validation and K7 generation, and `lwasm` for
+assembly. Release packaging also uses `rsvg-convert` from librsvg to render the
+overview PNG. [LWTOOLS](http://www.lwtools.ca/)
 
-- [LWTOOLS](http://www.lwtools.ca/) for `lwasm`
-- Node.js for build checks and K7 generation
+Run these commands from the repository root.
 
-From the repository root:
+| Command | Layout | Output |
+| --- | --- | --- |
+| `tools/build.sh` | Wide | `build/` |
+| `tools/build.sh classic` | Classic | `build/classic/` |
+| `tools/build.sh release` | Wide | `release_v1/` |
 
-```sh
-tools/build.sh
-```
+Each build generates a raw binary, DECB loader file, K7 cassette, assembler
+listing, symbol map, and DCMOTO load and autotype files. The two development
+builds produce `super-sprint-mo5.k7` in their respective directories. Release
+packaging appends `_v1` before each file extension and adds `track-overview_v1.png`.
 
-The build writes `super-sprint-mo5.bin` (raw), `super-sprint-mo5.loadm`
-(DECB), and `super-sprint-mo5.k7` (cassette) to `build/`, alongside the
-assembler listing, symbol map, and DCMOTO load instructions.
+## Validation
 
-Before assembly, the build runs four checks. To run them individually from
-the repository root, use the corresponding command below.
+Every build runs the timing, race finish, lap record, and player gate checks.
 
 ```sh
 node tools/validate-frame-timing.mjs
@@ -40,16 +52,15 @@ Run the additional tools from the repository root when editing circuits or handl
 | `node tools/regress-player-trajectories.mjs` | Runs ten three-lap player simulations per circuit across five pace settings and both steering phases. Checks ordered gates, barriers, ramp launches, and false warnings. |
 | `node tools/validate-track-shortcuts.mjs` | Checks for drivable gate bypasses and measures gate-to-gate route cuts. |
 
-For DCMOTO or another MO5 emulator, attach
-`build/super-sprint-mo5.k7` and run:
-
-```text
-LOADM"",,R
-```
+Circuit tools use Wide geometry by default. Run them with `TRACK_LAYOUT=classic`
+for the original layouts. The Classic overview goes to
+`build/classic/track-overview.svg`.
 
 ## Controls
 
-On the title, use left/right (or Q/D) to choose a mode. Space or joystick 1 fire opens circuit selection. Either player can steer to choose a circuit and press their own accelerator to start.
+On the title, use left/right or Q/D to choose a mode. Space or joystick 1 fire
+opens circuit selection. Either player can steer to choose a circuit and press
+their own accelerator to start.
 
 | Mode | P1 (yellow) | P2 (red) |
 | --- | --- | --- |
@@ -60,7 +71,14 @@ On the title, use left/right (or Q/D) to choose a mode. Space or joystick 1 fire
 
 On either joystick, steer left/right, hold fire for gas, and pull down to brake. Solo keyboard controls are Q/D or left/right for steering, Space for gas, and S or Down to brake.
 
-In multiplayer the HUD shows both places. The third car across the line ends the heat and the remaining car places fourth. At the 90-second limit, unfinished cars rank by completed laps, then checkpoint progress, then grid slot. Solo also ends when P1 finishes. P1’s accelerator advances from results to circuit selection. Press T during a race to return to circuit selection, and T there to change modes.
+The third finisher ends the heat and the remaining car places fourth. Solo also
+ends when P1 finishes. At the 90-second limit, unfinished cars rank by completed
+laps, checkpoint progress, and grid slot. The HUD shows both players' positions
+in multiplayer. The selector and results display the circuit's best lap from
+drivers who finished their heat during the current session.
+
+P1's accelerator advances from results to the next circuit in the selector.
+Press T during a race to return to circuit selection and T there to change modes.
 
 The title starts a four-car demonstration after 20 idle seconds. A control press, the third finisher, or 20 seconds of demo racing returns to the title.
 
@@ -83,7 +101,8 @@ src/sound.asm            prioritized engine, skid, and non-blocking event audio
 src/timing.asm           50 Hz gate-array pacing with 25 Hz race compensation
 src/game.asm             game-module include order
 src/game/state.asm       writable race and track state
-src/game/data.asm        circuits, car masks, vectors, waypoints, hazards, and text
+src/game/data.asm        shared car masks, vectors, waypoints, hazards, and text
+src/game/tracks/         original and widened circuit maps
 src/game/track.asm       pixel-to-track-mask collision query
 src/game/obstacles.asm   randomized oil/water placement, drawing, and effects
 src/game/physics.asm     fixed-point motion, barriers, laps, and ranking
@@ -92,7 +111,4 @@ src/game/rendering.asm   title, track, phased cars, HUD, and restoration
 src/game/flow.asm        title, countdown, race, and results state flow
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
-[docs/TRACK_FORMAT.md](docs/TRACK_FORMAT.md), and
-[docs/NEXT_STEPS.md](docs/NEXT_STEPS.md). For a pedagogical, source-by-source
-6809 walkthrough, start with [docs/asm/index.md](docs/asm/index.md).
+[Architecture](docs/ARCHITECTURE.md) · [Track format](docs/TRACK_FORMAT.md) · [6809 source guide](docs/asm/index.md)

@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 
-import { decodeTrackRows } from "./track-rows.mjs";
+import { decodeTrackRows, playerGateBounds, readTrackData, trackLayout } from "./track-rows.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const toolsDirectory = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(toolsDirectory, "..");
-const dataPath = path.join(projectRoot, "src", "game", "data.asm");
 const constantsPath = path.join(projectRoot, "src", "constants.asm");
-const outputPath = path.join(projectRoot, "build", "track-overview.svg");
-const source = fs.readFileSync(dataPath, "utf8");
+const outputDir = trackLayout === "classic" ? "build/classic" : "build";
+const outputPath = process.argv[2]
+  ? path.resolve(process.argv[2])
+  : path.join(projectRoot, outputDir, "track-overview.svg");
+const source = readTrackData(projectRoot);
 const constantsSource = fs.readFileSync(constantsPath, "utf8");
 
 function labelBlock(label) {
@@ -94,7 +96,7 @@ const svg = [];
 
 svg.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`);
 svg.push(`<rect width="100%" height="100%" fill="#0d1318"/>`);
-svg.push(`<text x="${marginX}" y="31" fill="#f3f6f8" font-family="system-ui,sans-serif" font-size="22" font-weight="700">SUPER SPRINT MO5 · EIGHT CIRCUITS</text>`);
+svg.push(`<text x="${marginX}" y="31" fill="#f3f6f8" font-family="system-ui,sans-serif" font-size="22" font-weight="700">SUPER SPRINT MO5 · ${trackLayout.toUpperCase()} TRACKS</text>`);
 svg.push(`<text x="${width - marginX}" y="30" text-anchor="end" fill="#9eabb4" font-family="system-ui,sans-serif" font-size="13">exact 40×22 collision maps</text>`);
 
 for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
@@ -209,13 +211,13 @@ for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
     .join(" ");
   svg.push(`<polygon points="${route}" fill="none" stroke="${waypointColor}" stroke-width="1.4" stroke-dasharray="4 4" opacity="0.9"/>`);
 
-  const gateXs = numericValues(`Circuit${circuit}PlayerGateX`, "fdb");
-  const gateYs = numericValues(`Circuit${circuit}PlayerGateY`, "fcb");
-  for (let gate = 0; gate < gateXs.length; gate += 1) {
+  const gateXs = numericValues(`Circuit${circuit}PlayerRecoveryX`, "fdb");
+  const gateYs = numericValues(`Circuit${circuit}PlayerRecoveryY`, "fcb");
+  const bounds = playerGateBounds(numericValues, circuit, gateRadiusX, gateRadiusY, finishGateRadiusX);
+  for (const [gate, [left, right, gateTop, gateBottom]] of bounds.entries()) {
     const gateX = mapX + gateXs[gate];
     const gateY = mapY + gateYs[gate];
-    const radiusX = gate === gateXs.length - 1 ? finishGateRadiusX : gateRadiusX;
-    svg.push(`<rect x="${gateX - radiusX}" y="${gateY - gateRadiusY}" width="${radiusX * 2}" height="${gateRadiusY * 2}" fill="#ffcf4a" fill-opacity="0.08" stroke="#ffcf4a" stroke-width="1" stroke-dasharray="2 2"/>`);
+    svg.push(`<rect x="${mapX + left}" y="${mapY + gateTop}" width="${right - left + 1}" height="${gateBottom - gateTop + 1}" fill="#ffcf4a" fill-opacity="0.08" stroke="#ffcf4a" stroke-width="1" stroke-dasharray="2 2"/>`);
     svg.push(`<circle cx="${gateX}" cy="${gateY}" r="7" fill="#111b21" stroke="#ffcf4a" stroke-width="1.2"/>`);
     svg.push(`<text x="${gateX}" y="${gateY + 3.5}" text-anchor="middle" fill="#ffdf72" font-family="system-ui,sans-serif" font-size="9" font-weight="700">${gate}</text>`);
   }
@@ -242,7 +244,7 @@ svg.push(`<rect x="${marginX + 155}" y="${legendY - 15}" width="16" height="12" 
 svg.push(`<text x="${marginX + 179}" y="${legendY}" fill="#aeb9c0" font-family="system-ui,sans-serif" font-size="12">collision grass / enforced divider</text>`);
 svg.push(`<circle cx="${marginX + 400}" cy="${legendY - 8}" r="6" fill="#111b21" stroke="#ffcf4a"/>`);
 svg.push(`<text x="${marginX + 414}" y="${legendY}" fill="#aeb9c0" font-family="system-ui,sans-serif" font-size="12">ordered player gates 0–7</text>`);
-svg.push(`<text x="${width - marginX}" y="${legendY}" text-anchor="end" fill="#768690" font-family="system-ui,sans-serif" font-size="11">generated from src/game/data.asm</text>`);
+svg.push(`<text x="${width - marginX}" y="${legendY}" text-anchor="end" fill="#768690" font-family="system-ui,sans-serif" font-size="11">generated from src/game/tracks/${trackLayout}.asm</text>`);
 svg.push(`</svg>`);
 
 fs.mkdirSync(path.dirname(outputPath), { recursive: true });

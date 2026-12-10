@@ -20,9 +20,9 @@ results. This guarantees edge input and audio service in every state.
 
 The title animates decorative cars. Held input resets the 20-second idle
 counter. Left/right rotates among the four control modes. Space or joystick 1
-fire opens circuit selection. At timeout,
-`StartAttractRace` derives a circuit from random/frame state, initializes a
-normal race, then skips its countdown and lets waypoint AI control all cars.
+fire opens circuit selection. At timeout, `StartAttractRace` derives a
+circuit from random/frame state and starts a demo with all four cars on
+waypoint AI at base pace.
 
 Selector directions follow adjacency tables rather than numeric order. A
 selection change recolors only affected previews/details and queues a beep.
@@ -40,10 +40,12 @@ human lap clocks -> human controls -> AI -> physics
 -> race timer -> occasional HUD/status/rules
 ```
 
-Logic runs while the previous complete frame remains visible. Erase and redraw
-are adjacent to minimize single-buffer flicker. `UpdateRaceTimer` redraws only
-the two clock glyphs on the exact 25-update second boundary; other HUD values
-use a cheaper eight-update cadence.
+On scheduled Wide updates, physics runs the extra drone step before human
+checkpoints and ranking. The extra step shares the same input poll, lap clocks,
+and render pass. Logic runs while the previous frame is visible, then erase
+and redraw run together to minimize single-buffer flicker. `UpdateRaceTimer`
+redraws the clock glyphs every 25 race updates. The other HUD values refresh
+every eight updates.
 
 ## Countdown and results
 

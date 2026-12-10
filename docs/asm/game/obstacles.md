@@ -36,10 +36,10 @@ separates shape data from color semantics.
 cell coordinate, and compares it with both spill cells. Center-based detection
 is less twitchy than footprint-edge detection.
 
-Each car has a cooldown so it cannot retrigger every frame while remaining in
-one cell. Oil advances the LFSR and turns heading one 16-way step left or right,
-preserving speed. Water shifts the car's speed right once, halving velocity
-without changing bearing.
+Each car has a cooldown measured in driving steps, including any extra Wide
+drone steps. Oil advances the LFSR and turns the car one heading step left or
+right, preserving its speed setting. Water halves that setting and preserves
+the bearing. Movement then uses the resulting speed band.
 
 ## Extension points
 

@@ -10,6 +10,15 @@ InitDroneAIClear:
         sta     ,x+
         decb
         bne     InitDroneAIClear
+        ifndef  CLASSIC_TRACKS
+        sta     WideDronePaceTick
+        ldx     #WideDroneSteerPhase
+        ldb     #CAR_COUNT
+InitDroneSteerPhaseClear:
+        sta     ,x+
+        decb
+        bne     InitDroneSteerPhaseClear
+        endc
         rts
 
 UpdateDroneAI:
@@ -23,6 +32,11 @@ UpdateDroneAINext:
         lda     RacePhase
         cmpa    #RACE_PHASE_ACTIVE
         bne     UpdateDroneAIDone
+        ifndef  CLASSIC_TRACKS
+        jsr     UpdateCurrentDroneAI
+        bra     UpdateDroneAIAdvance
+UpdateCurrentDroneAI:
+        endc
         ; The player shares the waypoint driver only during attract mode.
         ; No car advances its waypoint while recovery carries it.
         ldb     CurrentCar
@@ -57,12 +71,62 @@ UpdateDroneAINext:
 UpdateDroneAISteer:
         jsr     SteerCurrentDrone
 UpdateDroneAISkip:
+        ifndef  CLASSIC_TRACKS
+        rts
+UpdateDroneAIAdvance:
+        endc
         inc     CurrentCar
         lda     CurrentCar
         cmpa    #CAR_COUNT
         blo     UpdateDroneAINext
 UpdateDroneAIDone:
         rts
+
+        ifndef  CLASSIC_TRACKS
+; Spread the extra steps over alternate race updates, at most one per update.
+; Each 20-update cycle gives cyan five, green three, and red two extra steps.
+UpdateWideDronePace:
+        lda     RacePhase
+        cmpa    #RACE_PHASE_ACTIVE
+        bne     UpdateWideDronePaceDone
+        tst     AttractMode
+        bne     UpdateWideDronePaceDone
+        ldb     WideDronePaceTick
+        inc     WideDronePaceTick
+        cmpb    #(WideDronePaceCarsEnd-WideDronePaceCars)*2-1
+        bne     UpdateWideDronePaceSelect
+        clr     WideDronePaceTick
+UpdateWideDronePaceSelect:
+        lsrb
+        bcc     UpdateWideDronePaceDone
+        ldx     #WideDronePaceCars
+        ldb     b,x
+        cmpb    HumanCount
+        blo     UpdateWideDronePaceDone
+        ldx     #CarFinished
+        tst     b,x
+        bne     UpdateWideDronePaceDone
+        ldx     #CarFinishTimer
+        tst     b,x
+        bne     UpdateWideDronePaceDone
+        ldx     #CarCrashState
+        tst     b,x
+        bne     UpdateWideDronePaceDone
+
+        ; Give this car the opposite steering phase for its extra step.
+        ldx     #WideDroneSteerPhase
+        inc     b,x
+        stb     CurrentCar
+        jsr     UpdateCurrentDroneAI
+        jsr     MoveCurrentCar
+        jmp     TickCurrentCarFinishCoast
+UpdateWideDronePaceDone:
+        rts
+
+WideDronePaceCars:
+        fcb     2,3,2,1,2,3,2,1,2,3
+WideDronePaceCarsEnd:
+        endc
 
 RecoverCurrentDroneFromStall:
         ldb     CurrentCar
@@ -256,13 +320,23 @@ SteerCurrentDrone:
         ldx     #CarTrackEscape
         tst     b,x
         bne     SteerCurrentDroneSpeed
+        ifdef   CLASSIC_TRACKS
         jsr     ComputeDroneDesiredHeading
+        endc
 
         ; Each drone turns on a different phase, reducing bunching.
         lda     FrameCounter
         adda    CurrentCar
+        ifndef  CLASSIC_TRACKS
+        ldb     CurrentCar
+        ldx     #WideDroneSteerPhase
+        eora    b,x
+        endc
         bita    #$01
         bne     SteerCurrentDroneSpeed
+        ifndef  CLASSIC_TRACKS
+        jsr     ComputeDroneDesiredHeading
+        endc
         ldb     CurrentCar
         ldx     #CarHeading
         lda     b,x

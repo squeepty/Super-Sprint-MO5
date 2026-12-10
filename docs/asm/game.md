@@ -8,11 +8,11 @@ layer beneath the platform files included by `main.asm`.
 The game modules appear in the following assembly order.
 
 1. `state.asm` reserves mutable storage.
-2. `data.asm` defines strings, tracks, tables, and sprites.
+2. `data.asm` defines strings, tables, and sprites, and includes the packed maps for the selected build.
 3. `track.asm` resolves a circuit and exposes pixel collision.
 4. `obstacles.asm` adds spills to world selection and physics.
 5. `physics.asm` implements movement and rules.
-6. `ai.asm` drives the slots from `HumanCount` through car 3, including all four in a demo.
+6. `ai.asm` drives the slots from `HumanCount` through car 3 and schedules Wide's extra drone steps.
 7. `rendering.asm` draws every screen and restores moving footprints.
 8. `flow.asm` orchestrates all of them.
 

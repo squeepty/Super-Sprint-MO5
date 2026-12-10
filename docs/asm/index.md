@@ -26,10 +26,10 @@ loop.
 ## The assembled program
 
 LWASM sees one translation unit. `main.asm` includes the platform files and
-then `game.asm`; `game.asm` includes all game files. Labels are therefore
-global, calls are direct `jsr`/`jmp` instructions, and source order determines
-the final memory layout. There is no linker, heap, object system, or runtime
-loader inside the game.
+then `game.asm`, which includes the game modules. `game/data.asm` selects
+the Wide or Classic source tables at assembly time. Labels are global, calls
+use direct `jsr`/`jmp` instructions, and source order determines the final
+memory layout. [Build variants](../../README.md#build)
 
 The central update relationship is:
 
@@ -81,9 +81,10 @@ pixels are obtained by shifting right three times. Each authored circuit packs 4
 loader expands those bits into tile IDs, and collision tests individual bits
 in the corresponding 8x8 masks.
 
-Presentation screens advance at the 50 Hz video cadence. Active racing has a
-measured 25-update-per-second cadence, so race clocks, lap records, and timed
-effects use race updates rather than assuming every video frame runs logic.
+Presentation screens follow the 50 Hz video cadence. Race clocks and lap
+records use 25 race updates per second. Airtime, collision cooldowns, and
+drone steering use individual driving steps. Wide can give one drone an extra
+step inside a race update.
 
 ## How to study or modify a routine
 

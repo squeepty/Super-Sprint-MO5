@@ -233,6 +233,9 @@ UpdateRacePhysicsSkip:
         lda     CurrentCar
         cmpa    #CAR_COUNT
         blo     UpdateRacePhysicsNext
+        ifndef  CLASSIC_TRACKS
+        jsr     UpdateWideDronePace
+        endc
         clr     CurrentCar
 UpdateHumanProgress:
         ldb     CurrentCar
@@ -1708,6 +1711,7 @@ FindPlayerGateZoneFound:
         rts
 
 ; Carry set when PhysicsPixelX/Y lies within PlayerGateProbe's gate rectangle.
+        ifdef   CLASSIC_TRACKS
 CheckPlayerGateZone:
         ldb     PlayerGateProbe
         lslb
@@ -1746,6 +1750,24 @@ CheckPlayerGateZoneCheckY:
 CheckPlayerGateZoneYPositive:
         cmpd    #PLAYER_GATE_RADIUS_Y
         bhs     CheckPlayerGateZoneOutside
+        else
+CheckPlayerGateZone:
+        lda     #WIDE_GATE_BOUNDS_SIZE
+        ldb     PlayerGateProbe
+        mul
+        ldx     SelectedPlayerGateBoundsPointer
+        leax    d,x
+        ldd     PhysicsPixelX
+        cmpd    ,x
+        blo     CheckPlayerGateZoneOutside
+        cmpd    2,x
+        bhi     CheckPlayerGateZoneOutside
+        lda     PhysicsPixelY
+        cmpa    4,x
+        blo     CheckPlayerGateZoneOutside
+        cmpa    5,x
+        bhi     CheckPlayerGateZoneOutside
+        endc
         orcc    #$01
         rts
 CheckPlayerGateZoneOutside:

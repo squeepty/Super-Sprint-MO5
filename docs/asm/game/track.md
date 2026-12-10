@@ -7,12 +7,15 @@ and exposes the pixel-level road query used by physics.
 
 ## `LoadSelectedTrack`
 
-`TrackIndex * 4` addresses the interleaved palette table; two `ldd/std` copies
-load four adjacent attributes. `TrackIndex * 2` is then stored as
-`TrackDataOffset` and reused to select word pointers for the packed map, AI
-waypoints/speeds, player gates, recovery points, and headings.
+`TrackIndex * 4` addresses the interleaved palette table. Two `ldd/std`
+copies load the four adjacent attributes. The loader caches `TrackIndex * 2`
+in `TrackDataOffset` to select word pointers for the packed map, AI waypoints
+and speeds, recovery points, and gate headings. Classic uses the same offset
+to select gate centers. Wide uses a 48-byte stride into the packed gate
+rectangles, with eight six-byte records per circuit.
 
-The loader expands 110 packed bytes into 880 cells in `ActiveTrackMap`, consuming the most significant bit first. A set bit becomes a road cell.
+The loader expands 110 packed bytes into 880 cells in `ActiveTrackMap`,
+consuming the most significant bit first. A set bit becomes a road cell.
 
 ## `ProbeTrackPixel`
 

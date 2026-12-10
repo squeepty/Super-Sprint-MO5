@@ -11,10 +11,9 @@ the initial stack pointer, reserving room for nested `jsr`, saved registers,
 interrupt-era safety, and temporary stack values. A successful assembly is not
 enough: code can assemble while leaving too little runtime stack.
 
-Each authored circuit takes 110 bytes. The active track is an 880-byte mutable
-expansion of one circuit.
-Keeping only one expanded map trades a small load-time conversion for major
-memory savings. Car masks are similarly shared by color rather than duplicated.
+Each packed map takes 110 bytes. A build stores one set of eight packed maps
+and reserves 880 writable bytes for the active circuit. The Wide checkpoint
+bounds add six bytes per gate. All cars share the same heading masks.
 
 Pedagogically, this is a useful distinction:
 
@@ -24,5 +23,7 @@ Pedagogically, this is a useful distinction:
 - The stack consumes memory dynamically from the high end; code/data consume it
   statically from the low end. The guard keeps them apart.
 
-Use the size/range printed by `tools/build.sh` after every substantial feature.
+Use the size and load range printed by `tools/build.sh` after substantial
+changes. The Wide v1 package records its range and entry address in its loader
+notes. [v1 loader notes](../../release_v1/DCMOTO_LOAD_v1.txt)
 

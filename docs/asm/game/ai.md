@@ -2,20 +2,16 @@
 
 [Open the source](../../../src/game/ai.asm)
 
-This module follows ordered waypoints for cars 1–3 in solo and cars 2–3 in
-multiplayer. In attract mode it drives all four cars. It does not have separate movement or
-collision code: AI writes the same `CarHeading` and `CarSpeed` arrays that
-human controls use, then `physics.asm` moves every car through one common set
-of rules.
-
-That division is the central design idea: the AI chooses intent; physics owns
-what is legal.
+This module follows ordered waypoints for Red, Cyan, and Green in solo and
+for Cyan and Green in multiplayer. In attract mode it drives all four cars.
+AI writes the same `CarHeading` and `CarSpeed` arrays as human controls, and
+`physics.asm` applies the shared movement and collision rules.
 
 ## Route representation
 
 Each circuit selects parallel waypoint tables for X, Y, and target speed.
-Most routes contain 16 points, allowing wraparound with `anda #15`. The dense
-twin-lobes circuit contains 32 and uses `anda #31`. Powers of two turn an
+Most routes contain 16 points, allowing wraparound with `anda #15`.
+Interlagos contains 32 and uses `anda #31`. Powers of two turn an
 otherwise expensive modulo operation into one instruction.
 
 `CarWaypoint[n]` is the point currently pursued by car `n`. Coordinates are
@@ -59,9 +55,10 @@ position: a car may reach the waypoint while displaced toward a curb, whereas
 the route coordinate is known to be on the racing line. Current heading and
 elevation layer are saved with it.
 
-`CarStuckTimer` increments each eligible update and is cleared whenever a
-waypoint is reached. Its byte overflow after 256 updates is used as a free
-timeout. At 25 race updates per second this is a little over ten seconds.
+`CarStuckTimer` increments each eligible driving step and clears when a
+waypoint is reached. The byte overflows after 256 steps. That is about ten
+seconds at the Classic pace of one step per race update. The extra steps in
+Wide make the timeout shorter in game-clock seconds.
 `RecoverCurrentDroneFromStall` teleports the drone to its last safe point,
 clears speed and collision escape state, and faces it toward its current
 target. This is intentionally different from a crash: the expensive visible
@@ -92,11 +89,11 @@ north (12).
 This is an integer approximation to `atan2`. It needs no division, floating
 point, or large angle table, yet exercises every authored sprite direction.
 
-`SteerCurrentDrone` turns only one heading step and only on alternating update
-phases. Adding `CurrentCar` to `FrameCounter` staggers the cars so they do not
-all turn on the same update and form an unnaturally synchronized pack. The
-subtraction `(desired - current) & 15` chooses the shorter circular direction:
-differences 1..7 turn right, 8..15 turn left.
+`SteerCurrentDrone` turns one heading step on alternating driving steps.
+Adding `CurrentCar` to `FrameCounter` staggers the base steering phase.
+Wide folds in the parity of `WideDroneSteerPhase`, which increments with
+each extra step for that car. The subtraction `(desired - current) & 15`
+chooses the shorter direction. Differences 1..7 turn right and 8..15 turn left.
 
 While `CarCollisionGrace` or `CarTrackEscape` is active, waypoint steering is
 suspended. Physics has deliberately chosen a temporary escape bearing, and
@@ -107,22 +104,21 @@ leave the contact.
 ## Pace control
 
 Each waypoint supplies a target speed appropriate to its following segment.
-The AI eases toward it by one internal speed unit per update, producing the
-same acceleration granularity as the player.
+The AI eases toward it by one internal speed unit per driving step.
 
-Several small adjustments create a visible field rather than four cars locked
-together:
+The driver subtracts the car index from the authored target and applies a
+230/256 scale to Red. Fast sections add eight speed units to the drone target,
+starting at waypoint speed 46 on most circuits and 38 on Interlagos. Monza and
+Zandvoort have peak waypoints at 50. At that target, Red and Cyan reach 56
+(band 7) and Green reaches 55 (band 6). Cyan's peak-specific bonus already
+accounts for its fast-section boost.
 
-- subtracting the car index introduces a base stagger;
-- car one keeps a 230/256 scale, implemented with the 6809 `mul` instruction;
-- authored peak straights add per-car bonuses;
-- non-corner fast sections gain one full movement band (`+8`);
-- the final value is capped at `CAR_MAX_SPEED`.
-
-The code preserves peak and corner exceptions explicitly. A broad global
-speed increase would be easier, but would cause late braking, ramp failures,
-and route overshoot. In this design, track data decides where speed is safe and
-the generic driver adds only controlled personality.
+Wide races use `WideDronePaceCars` to schedule an extra driving step for one
+drone on alternate race updates. Over 20 updates, Cyan gets five extra steps,
+Green three, and Red two, for pace increases of 25%, 15%, and 10%. Each extra
+step advances the waypoint driver and applies ordinary movement, collisions,
+and ramp logic. Human slots are skipped. Classic races and the title demo
+use one driving step per update.
 
 ## Register lessons
 
@@ -152,12 +148,15 @@ recovery.
 
 ## Modifying and testing the AI
 
-To tune one circuit, prefer its waypoint and speed tables in `data.asm` before
-changing the generic driver. Modify steering bands only when every circuit
-shows the same systematic aiming error. Modify global pace bonuses only after
-checking ramps and the densest corners.
+Tune an individual circuit through its waypoint and speed tables in
+`data.asm`. Tune the relative pace of the Wide rivals across all circuits
+through the slot distribution in `WideDronePaceCars`. Three clean laps at
+125% pace take about 80% of the original time. Traffic and spills affect the
+time gained in a four-car heat.
 
 Useful tests include full unattended three-lap runs, route wrap and finish
 order, stalls after car contact, curb recovery at every heading, and attract
-mode with car zero included. Run `tools/validate-elevation-tracks.mjs` to exercise drone routes on all eight
-circuits and `tools/validate-ai-collisions.mjs` for the Monza starting field.
+mode with car zero included. Run `tools/validate-elevation-tracks.mjs` to
+exercise drone routes on all eight circuits and `tools/validate-ai-collisions.mjs`
+for the Monza starting field. Compare three-lap times in the assembled game
+when changing the Wide step schedule.

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
-import { decodeTrackRows } from "./track-rows.mjs";
+import { decodeTrackRows, findPlayerGate, playerGateBounds, readTrackData, trackLayout } from "./track-rows.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const dataSource = fs.readFileSync(path.join(projectRoot, "src/game/data.asm"), "utf8");
+const dataSource = readTrackData(projectRoot);
 const constantsSource = fs.readFileSync(path.join(projectRoot, "src/constants.asm"), "utf8");
 const physicsSource = fs.readFileSync(path.join(projectRoot, "src/game/physics.asm"), "utf8");
 
@@ -78,9 +78,9 @@ const finishTopRows = numbers("CircuitFinishTopRow", "fcb");
 const finishBottomRows = numbers("CircuitFinishBottomRow", "fcb");
 const errors = [];
 
-function gateRadiusX(gate) {
-  return gate === gateCount - 1 ? finishRadiusX : radiusX;
-}
+const checkpointBounds = Array.from({ length: circuitCount }, (_, index) => (
+  playerGateBounds(numbers, index + 1, radiusX, radiusY, finishRadiusX)
+));
 
 if (recrossExpectedGate.length !== circuitCount || recrossAllowedGate.length !== circuitCount) {
   errors.push("recross-exception tables must contain one entry per circuit");
@@ -88,12 +88,13 @@ if (recrossExpectedGate.length !== circuitCount || recrossAllowedGate.length !==
 
 for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
   const rows = decodeTrackRows(labelBlock(`Circuit${circuit}TrackBits`));
-  const gateX = numbers(`Circuit${circuit}PlayerGateX`, "fdb");
-  const gateY = numbers(`Circuit${circuit}PlayerGateY`, "fcb");
   const recoveryX = numbers(`Circuit${circuit}PlayerRecoveryX`, "fdb");
   const recoveryY = numbers(`Circuit${circuit}PlayerRecoveryY`, "fcb");
+  const gateX = trackLayout === "classic" ? numbers(`Circuit${circuit}PlayerGateX`, "fdb") : recoveryX;
+  const gateY = trackLayout === "classic" ? numbers(`Circuit${circuit}PlayerGateY`, "fcb") : recoveryY;
   const gateHeading = numbers(`Circuit${circuit}PlayerGateHeading`, "fcb");
-  const arrays = { gateX, gateY, recoveryX, recoveryY, gateHeading };
+  const bounds = checkpointBounds[circuit - 1];
+  const arrays = { gateX, gateY, recoveryX, recoveryY, gateHeading, bounds };
 
   for (const [name, values] of Object.entries(arrays)) {
     if (values.length !== gateCount) {
@@ -103,6 +104,10 @@ for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
   if (Object.values(arrays).some((values) => values.length !== gateCount)) continue;
 
   for (let gate = 0; gate < gateCount; gate += 1) {
+    const [left, right, top, bottom] = bounds[gate];
+    if (findPlayerGate(bounds, gateX[gate], gateY[gate]) !== gate) {
+      errors.push(`circuit ${circuit} recovery ${gate} is outside its gate bounds`);
+    }
     if (gateX[gate] !== recoveryX[gate] || gateY[gate] !== recoveryY[gate]) {
       errors.push(`circuit ${circuit} gate ${gate} and recovery point differ`);
     }
@@ -116,8 +121,8 @@ for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
       }
     }
     for (let other = gate + 1; other < gateCount; other += 1) {
-      if (Math.abs(gateX[gate] - gateX[other]) < gateRadiusX(gate) + gateRadiusX(other)
-        && Math.abs(gateY[gate] - gateY[other]) < radiusY * 2) {
+      const [otherLeft, otherRight, otherTop, otherBottom] = bounds[other];
+      if (left <= otherRight && right >= otherLeft && top <= otherBottom && bottom >= otherTop) {
         errors.push(`circuit ${circuit} gate zones ${gate} and ${other} overlap`);
       }
     }
@@ -142,6 +147,13 @@ for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
     || waypointY.at(-1) < finishTop
     || waypointY.at(-1) + 7 >= finishBottom) {
     errors.push(`circuit ${circuit} player/drone completion is outside the finish stripe span`);
+  }
+  if (trackLayout === "wide") {
+    const [left, right, top, bottom] = bounds[finalGate];
+    if (left !== finishX - finishRadiusX + 1 || right !== finishX + finishRadiusX - 1
+      || top !== finishTop || bottom !== finishBottom - 1) {
+      errors.push(`circuit ${circuit} wide finish gate must cover the full stripe`);
+    }
   }
   const startX = numbers(`Circuit${circuit}CarStartX`, "fdb")[0] / 8;
   const startY = numbers(
@@ -169,10 +181,7 @@ for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
     for (let step = 0; step <= steps; step += 1) {
       const x = startXValue + ((endX - startXValue) * step) / steps;
       const y = startYValue + ((endY - startYValue) * step) / steps;
-      const zone = gateX.findIndex((gateXValue, gate) => (
-        Math.abs(gateXValue - x) < gateRadiusX(gate)
-          && Math.abs(gateY[gate] - y) < radiusY
-      ));
+      const zone = findPlayerGate(bounds, Math.round(x), Math.round(y));
 
       if (zone < 0) {
         const previousGate = (expectedGate + gateCount - 1) & (gateCount - 1);
@@ -278,13 +287,8 @@ if (recordWrongGate(2)) {
 const monzaOuterGate = 3;
 const monzaOuterX = 160;
 const monzaOuterY = 13;
-const monzaGateXForOuterLine = numbers("Circuit1PlayerGateX", "fdb");
-const monzaGateYForOuterLine = numbers("Circuit1PlayerGateY", "fcb");
 const monzaGateHeadingForOuterLine = numbers("Circuit1PlayerGateHeading", "fcb");
-const monzaOuterLineCovered = (
-  Math.abs(monzaGateXForOuterLine[monzaOuterGate] - monzaOuterX) < radiusX
-  && Math.abs(monzaGateYForOuterLine[monzaOuterGate] - monzaOuterY) < radiusY
-);
+const monzaOuterLineCovered = findPlayerGate(checkpointBounds[0], monzaOuterX, monzaOuterY) === monzaOuterGate;
 if (!monzaOuterLineCovered
   || !directionIsValid(8, monzaGateHeadingForOuterLine[monzaOuterGate])) {
   errors.push("MONZA gate 3 misses the recorded legal outer line");
@@ -293,14 +297,10 @@ if (!monzaOuterLineCovered
 // Regression path measured from nodet.mov: after gate 2, the shortcut enters
 // gate 3 near (160,40), keeps its northbound approach instead of turning east,
 // and exits near (160,16). It must therefore leave an unaccepted active zone.
-const monacoGateX = numbers("Circuit2PlayerGateX", "fdb");
-const monacoGateY = numbers("Circuit2PlayerGateY", "fcb");
 const monacoHeading = numbers("Circuit2PlayerGateHeading", "fcb");
 const monacoBranchGate = 3;
-const monacoInside = Math.abs(monacoGateX[monacoBranchGate] - 160) < radiusX
-  && Math.abs(monacoGateY[monacoBranchGate] - 40) < radiusY;
-const monacoExited = Math.abs(monacoGateX[monacoBranchGate] - 160) >= radiusX
-  || Math.abs(monacoGateY[monacoBranchGate] - 16) >= radiusY;
+const monacoInside = findPlayerGate(checkpointBounds[1], 160, 40) === monacoBranchGate;
+const monacoExited = findPlayerGate(checkpointBounds[1], 160, 16) !== monacoBranchGate;
 if (!monacoInside || !monacoExited
   || directionIsValid(14, monacoHeading[monacoBranchGate])
   || directionIsValid(12, monacoHeading[monacoBranchGate])) {
@@ -310,14 +310,10 @@ if (!monacoInside || !monacoExited
 // Regression path measured from spanodetect.mov: SPA enters gate 1 near
 // (124,44), then continues north and leaves near (124,20) instead of turning
 // southeast through the right-hand loop.
-const spaGateX = numbers("Circuit4PlayerGateX", "fdb");
-const spaGateY = numbers("Circuit4PlayerGateY", "fcb");
 const spaHeading = numbers("Circuit4PlayerGateHeading", "fcb");
 const spaBranchGate = 1;
-const spaInside = Math.abs(spaGateX[spaBranchGate] - 124) < radiusX
-  && Math.abs(spaGateY[spaBranchGate] - 44) < radiusY;
-const spaExited = Math.abs(spaGateX[spaBranchGate] - 124) >= radiusX
-  || Math.abs(spaGateY[spaBranchGate] - 20) >= radiusY;
+const spaInside = findPlayerGate(checkpointBounds[3], 124, 44) === spaBranchGate;
+const spaExited = findPlayerGate(checkpointBounds[3], 124, 20) !== spaBranchGate;
 if (!spaInside || !spaExited
   || directionIsValid(14, spaHeading[spaBranchGate])
   || directionIsValid(12, spaHeading[spaBranchGate])) {
@@ -329,15 +325,12 @@ if (!spaInside || !spaExited
 // re-enters the old gate-3 diagonal near (164,92). Strict out-of-order checking
 // must treat that numerically older gate as a loop sentinel.
 const suzukaIndex = 2;
-const suzukaGateX = numbers("Circuit3PlayerGateX", "fdb");
-const suzukaGateY = numbers("Circuit3PlayerGateY", "fcb");
 const suzukaLoopSamples = [
   [130,149], [163,149], [185,128], [167,106], [153,89],
 ];
 const suzukaSentinel = 3;
 const suzukaHitsSentinel = suzukaLoopSamples.some(([x, y]) => (
-  Math.abs(suzukaGateX[suzukaSentinel] - x) < radiusX
-    && Math.abs(suzukaGateY[suzukaSentinel] - y) < radiusY
+  findPlayerGate(checkpointBounds[suzukaIndex], x, y) === suzukaSentinel
 ));
 if (recrossExpectedGate[suzukaIndex] !== 255 || !suzukaHitsSentinel) {
   errors.push("SUZUKA lower-junction loop no longer reaches its old-gate sentinel");
@@ -346,15 +339,13 @@ if (recrossExpectedGate[suzukaIndex] !== 255 || !suzukaHitsSentinel) {
 // Imola's middle lanes merge before the east hairpin. Gate 4 must sit beyond
 // that merge at the turnaround, so a direct upper-to-lower cut misses gate 4
 // and reaches gate 5 out of order instead of completing the sequence.
-const imolaGateX = numbers("Circuit5PlayerGateX", "fdb");
-const imolaGateY = numbers("Circuit5PlayerGateY", "fcb");
 const imolaHeading = numbers("Circuit5PlayerGateHeading", "fcb");
 const imolaShortcutSamples = [[164,60], [164,80], [156,96], [140,100]];
 const imolaHitsGate4 = imolaShortcutSamples.some(([x, y]) => (
-  Math.abs(imolaGateX[4] - x) < radiusX && Math.abs(imolaGateY[4] - y) < radiusY
+  findPlayerGate(checkpointBounds[4], x, y) === 4
 ));
 const imolaHitsGate5 = imolaShortcutSamples.some(([x, y]) => (
-  Math.abs(imolaGateX[5] - x) < radiusX && Math.abs(imolaGateY[5] - y) < radiusY
+  findPlayerGate(checkpointBounds[4], x, y) === 5
 ));
 if (imolaHitsGate4 || !imolaHitsGate5) {
   errors.push("IMOLA middle-lane cut no longer skips gate 4 before entering gate 5");
@@ -366,10 +357,7 @@ if (imolaHitsGate4 || !imolaHitsGate5) {
 const imolaLegalTurnX = 177;
 const imolaLegalTurnY = 107;
 const imolaLegalTurnHeading = 6;
-const imolaLegalTurnCovered = (
-  Math.abs(imolaGateX[4] - imolaLegalTurnX) < radiusX
-  && Math.abs(imolaGateY[4] - imolaLegalTurnY) < radiusY
-);
+const imolaLegalTurnCovered = findPlayerGate(checkpointBounds[4], imolaLegalTurnX, imolaLegalTurnY) === 4;
 if (!imolaLegalTurnCovered
   || !directionIsValid(imolaLegalTurnHeading, imolaHeading[4])) {
   errors.push("IMOLA gate 4 misses the recorded legal hairpin line");

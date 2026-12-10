@@ -14,9 +14,13 @@ used by presentation and the 3-2-1 countdown.
 
 An active race takes longer than the trailing blank interval. Its path jumps
 directly to `WaitFrameBlank`: if the previous update already crossed into
-blank, the test returns rather than waiting through an additional full frame.
-This is an overrun-aware policy that avoids turning a small overrun into a
-40 ms stall. Measured race logic settles at 25 updates per second.
+blank, the test returns immediately. The race clock and lap records use 25
+updates per second as their time base. The display cadence still depends on
+the cost of each update.
+
+Wide gives at most one computer opponent an extra step on an update. It runs
+that step before the regular erase and draw pass, with the same race-clock
+tick. The ramp and collision timers advance on the extra movement step.
 
 ## Why polling is acceptable here
 

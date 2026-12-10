@@ -34,6 +34,7 @@ LoadSelectedTrack:
         ldx     #CircuitAiWaypointSpeedPointers
         ldd     b,x
         std     SelectedAiWaypointSpeedPointer
+        ifdef   CLASSIC_TRACKS
         ldb     TrackDataOffset
         ldx     #CircuitPlayerGateXPointers
         ldd     b,x
@@ -42,6 +43,13 @@ LoadSelectedTrack:
         ldx     #CircuitPlayerGateYPointers
         ldd     b,x
         std     SelectedPlayerGateYPointer
+        else
+        lda     TrackIndex
+        ldb     #PLAYER_GATE_COUNT*WIDE_GATE_BOUNDS_SIZE
+        mul
+        addd    #WidePlayerGateBounds
+        std     SelectedPlayerGateBoundsPointer
+        endc
         ldb     TrackDataOffset
         ldx     #CircuitPlayerRecoveryXPointers
         ldd     b,x

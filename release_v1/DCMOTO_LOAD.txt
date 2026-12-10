@@ -1,9 +1,0 @@
-Super Sprint MO5
-
-Raw binary: super-sprint-mo5.bin
-Start address: $4000
-End address:   $83D3
-Exec address:  $4000
-
-Cassette: super-sprint-mo5.k7
-Attach it in DCMOTO and run LOADM"",,R.

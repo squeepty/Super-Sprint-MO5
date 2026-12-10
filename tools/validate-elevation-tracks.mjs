@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
-import { decodeTrackRows } from "./track-rows.mjs";
+import { decodeTrackRows, readTrackData } from "./track-rows.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const source = fs.readFileSync(path.join(projectRoot, "src/game/data.asm"), "utf8");
+const source = readTrackData(projectRoot);
 const constantsSource = fs.readFileSync(path.join(projectRoot, "src/constants.asm"), "utf8");
 
 function constantValue(name) {

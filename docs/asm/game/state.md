@@ -32,10 +32,10 @@ drawn or the previous selection being recolored.
 
 ## Selected-track cache
 
-`LoadSelectedTrack` resolves pointer tables once and stores the active palette,
-packed map pointer, waypoint arrays, player gate/recovery arrays, and gate
-headings here. Hot race code therefore dereferences one selected pointer rather
-than repeatedly indexing a table of eight pointers.
+`LoadSelectedTrack` caches the circuit palette and pointers to the packed map,
+waypoints, recovery points, and gate headings. Wide caches one pointer to
+inclusive gate rectangles. Classic caches separate pointers to the X and Y
+coordinates of each gate center.
 
 ## Structure-of-arrays car pool
 
@@ -46,6 +46,11 @@ Each car property is a `CAR_COUNT` array:
 - lap, checkpoint, and waypoint represent race progress.
 - finished, layer, airtime, finish coast, and obstacle cooldown are independent
   state machines.
+
+In Wide, `WideDronePaceTick` advances through the 20-update schedule and
+`WideDroneSteerPhase` holds each car's count of extra steps modulo 256.
+Steering uses its low bit to alternate turns across ordinary and extra steps.
+`InitDroneAI` resets both when a heat begins.
 
 This structure-of-arrays layout makes `CurrentCar` a reusable byte index. Word
 arrays require `CurrentCar * 2`; byte arrays use `b,x` directly. It is compact

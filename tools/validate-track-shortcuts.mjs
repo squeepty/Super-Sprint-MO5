@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
-import { decodeTrackRows } from "./track-rows.mjs";
+import { decodeTrackRows, findPlayerGate, playerGateBounds, readTrackData, trackLayout } from "./track-rows.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const dataSource = fs.readFileSync(path.join(projectRoot, "src/game/data.asm"), "utf8");
+const dataSource = readTrackData(projectRoot);
 const constantsSource = fs.readFileSync(path.join(projectRoot, "src/constants.asm"), "utf8");
 
 function labelBlock(label) {
@@ -83,6 +83,9 @@ const gridWidth = trackWidth - carWidth + 1;
 const gridHeight = trackHeight - carHeight + 1;
 const recrossExpected = numbers("CircuitPlayerRecrossExpectedGate", "fcb");
 const recrossAllowed = numbers("CircuitPlayerRecrossAllowedGate", "fcb");
+// Existing Classic edge bypasses detected by later gates. Wide can close these,
+// but its extra road should never add a way around another checkpoint.
+const classicEdgeBypasses = [[5, 7], [1, 2, 3, 4], [], [], [4, 5], [7], [7], [6]];
 const errors = [];
 const reports = [];
 
@@ -121,8 +124,7 @@ function makeRoute(circuit) {
 
 function makeTrack(circuit) {
   const rows = decodeTrackRows(labelBlock(`Circuit${circuit}TrackBits`));
-  const gateX = numbers(`Circuit${circuit}PlayerGateX`, "fdb");
-  const gateY = numbers(`Circuit${circuit}PlayerGateY`, "fcb");
+  const bounds = playerGateBounds(numbers, circuit, radiusX, radiusY, finishRadiusX);
   const gateHeading = numbers(`Circuit${circuit}PlayerGateHeading`, "fcb");
   const valid = new Uint8Array(gridWidth * gridHeight);
   for (let y = 0; y < gridHeight; y += 1) {
@@ -132,11 +134,8 @@ function makeTrack(circuit) {
       if (onRoad) valid[y * gridWidth + x] = 1;
     }
   }
-  const zoneAt = (x, y) => gateX.findIndex((gateXValue, gate) => (
-    Math.abs(gateXValue - x) < (gate === gateCount - 1 ? finishRadiusX : radiusX)
-      && Math.abs(gateY[gate] - y) < radiusY
-  ));
-  return { rows, gateX, gateY, gateHeading, valid, zoneAt };
+  const zoneAt = (x, y) => findPlayerGate(bounds, x, y);
+  return { gateHeading, valid, zoneAt };
 }
 
 const neighborOffsets = [
@@ -225,6 +224,9 @@ for (let circuit = 1; circuit <= circuitCount; circuit += 1) {
     });
     if (bypass >= 0) {
       edgeBypasses.push(gate);
+      if (trackLayout === "wide" && !classicEdgeBypasses[circuit - 1].includes(gate)) {
+        errors.push(`${names[circuit - 1]} widening permits a new bypass of gate ${gate}`);
+      }
     }
 
     if (circuit > 6) continue;

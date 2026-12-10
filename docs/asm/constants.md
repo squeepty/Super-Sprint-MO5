@@ -37,8 +37,9 @@ There are two time domains:
 - `VIDEO_FRAMES_PER_SECOND = 50` for title, selector, and countdown pacing.
 - `RACE_UPDATES_PER_SECOND = 25` for active-race clocks and records.
 
-Mixing them makes durations twice as fast or slow. Derived constants state the
-domain explicitly.
+Ramps and per-car collision timers also use driving steps. A Wide opponent can
+take two steps in one race update, so an airtime value such as `RAMP_AIR_FRAMES`
+counts down once per movement step.
 
 ## Geometry and fixed point
 
@@ -55,9 +56,10 @@ Speed 0..63 maps to eight movement bands by shifting right three bits.
 
 The file centralizes lap count, third-finisher ending, collision grace, crash
 threshold, helicopter phases, obstacle types/cooldowns, surface-feedback slots,
-waypoint counts, checkpoint geometry, and ramp trigger rectangles. These values
-are coupled to tables in `data.asm` and validators in `tools/`; changing one
-without its authored data can invalidate a circuit.
+waypoint counts, Classic checkpoint radii, and ramp trigger rectangles. Wide
+checkpoint rectangles live alongside the maps in `game/tracks/wide.asm`.
+Changes to geometry or timings should be checked against the authored tables
+and validators. [Track format](../TRACK_FORMAT.md)
 
 ## Sound budget
 

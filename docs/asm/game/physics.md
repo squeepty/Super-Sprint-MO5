@@ -63,16 +63,16 @@ airborne, and recovering cars skip input.
 - Left or right changes one of the 16 headings every other update, provided
   speed is at least four.
 
-These rates are deliberately expressed in race updates. Since active play is
-25 updates per second, changing a frame mask changes the handling in real time,
-not merely the apparent animation.
+These rates use the shared race update. The race clock uses 25 updates per
+second, so a frame-mask change affects steering or coasting time.
 
 ## Per-update movement pipeline
 
-`UpdateRacePhysics` iterates over all four cars, calls `MoveCurrentCar` for
-cars not yet marked finished, then advances finish coasting. After the car
-loop, it applies gate rules to each human and recalculates each unfinished human's
-live position.
+`UpdateRacePhysics` iterates over the four car slots. It moves each unfinished
+car and advances any finish coast. Wide then gives one eligible drone an
+extra driving step on alternate race updates through `UpdateWideDronePace`.
+Each step runs the ordinary movement and collision pipeline separately.
+After movement, the code applies human gate rules and updates human positions.
 
 For one car, `MoveCurrentCar` follows this order:
 
@@ -162,8 +162,9 @@ separate instead of detecting the same overlap forever.
 `UpdateCurrentCarFeatures` dispatches only for the circuits with authored
 ramps. Trigger rectangles accept a compatible approach heading, snap the
 bearing to the intended cardinal direction, enforce a minimum launch speed,
-and set `CarAirTimer` to 27 updates. Launch clears `CarLayer` to zero. The
-airtime counter controls the collision and steering exceptions.
+and set `CarAirTimer` to 27 driving steps. Launch clears `CarLayer` to zero.
+The airtime counter advances with each movement step, including extra
+Wide drone steps, keeping the horizontal jump distance tied to the launch band.
 
 While airborne, normal steering, traffic collision, and road probing are
 suspended. The fixed velocity continues to move the car across cells that are
@@ -201,15 +202,17 @@ allowing an overshoot to oscillate around it.
 
 ## Ordered player gates
 
-The human lap system is intentionally stricter than the drone waypoint loop.
-`FindPlayerGateZone` searches authored gate rectangles. A lap advances only
-when the next expected gate is entered with a heading within three of its
-authored direction. The occupied gate is latched until the car leaves, so one
-position cannot count repeatedly.
+`FindPlayerGateZone` searches the authored gate rectangles using the car's
+top-left pixel. Wide reads inclusive bounds. Classic uses the gate center
+and radius. The next gate is accepted when the car faces within three
+heading steps of the required direction, including when the driver turns
+while inside the gate. The occupancy latch prevents duplicate crossings.
+A lap completes after the eighth accepted gate.
 
-The final gate is narrower than the intermediate checkpoints and shares the
-rendered stripe's X coordinate. Its strict eight-pixel radius accepts the
-8x8 car precisely when its leading edge first overlaps the finish line.
+The finish gate uses an eight-pixel horizontal radius around the stripe's
+X coordinate with strict bounds. A legal car moving east can register the
+crossing when its leading edge first overlaps the stripe. Wide extends the
+vertical bounds to cover the full visible stripe.
 
 The logic also handles several less obvious cases:
 

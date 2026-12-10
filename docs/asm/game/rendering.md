@@ -45,7 +45,8 @@ version of the race sprite shifter and is useful to study first.
 
 ## Circuit selector
 
-The selector displays all eight authored 40x22 maps. `DrawTrackSelectionMini`
+The selector displays all eight authored 40x22 maps for the selected build.
+`DrawTrackSelectionMini`
 expands four packed cells into one bitmap byte, with each logical road bit doubled
 horizontally; each source row is also written to two scanlines. The result is an
 exact 80x44 structural preview, not separate hand-drawn artwork.
@@ -95,9 +96,10 @@ The current packed maps select full road or grass cells.
 extended, this builder and the minimap need corresponding visual rules so
 rendered asphalt and drivable pixels continue to agree.
 
-Grass texture is selected deterministically from cell coordinates. Because
-restoration repeats the same calculation, an erased footprint recreates the
-exact previous pattern without storing a background buffer.
+`SelectGrassPattern` chooses the dot pattern from the cell coordinates and
+uses the circuit's active grass attribute. The same code runs during the
+initial draw and restoration, so an erased footprint recreates the same dot
+and color.
 
 ## Static overlays
 

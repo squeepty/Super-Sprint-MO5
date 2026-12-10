@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
-import { decodeTrackRows } from "./track-rows.mjs";
+import { decodeTrackRows, findPlayerGate, playerGateBounds, readTrackData } from "./track-rows.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const dataSource = fs.readFileSync(path.join(projectRoot, "src/game/data.asm"), "utf8");
+const dataSource = readTrackData(projectRoot);
 const constantsSource = fs.readFileSync(path.join(projectRoot, "src/constants.asm"), "utf8");
 
 function labelBlock(label) {
@@ -133,8 +133,7 @@ function makeTrack(circuit) {
       circuit === 1 ? "Circuit1CarStartY" : "CircuitShiftedCarStartY",
       "fdb",
     )[0],
-    gateX: numbers("Circuit" + circuit + "PlayerGateX", "fdb"),
-    gateY: numbers("Circuit" + circuit + "PlayerGateY", "fcb"),
+    gateBounds: playerGateBounds(numbers, circuit, radiusX, radiusY, finishRadiusX),
     gateHeading: numbers("Circuit" + circuit + "PlayerGateHeading", "fcb"),
   };
 }
@@ -158,13 +157,6 @@ function waypointTarget(track, waypoint) {
   };
 }
 
-function zoneAt(track, x, y) {
-  return track.gateX.findIndex((gateX, gate) => (
-    Math.abs(gateX - x) < (gate === gateCount - 1 ? finishRadiusX : radiusX)
-      && Math.abs(track.gateY[gate] - y) < radiusY
-  ));
-}
-
 function warnGate(state, car, event) {
   state.warnings.push(
     "lap " + (Math.floor(state.accepted / gateCount) + 1)
@@ -177,7 +169,7 @@ function warnGate(state, car, event) {
 function updateGates(track, state, car) {
   const x = car.x >> 3;
   const y = car.y >> 3;
-  const zone = zoneAt(track, x, y);
+  const zone = findPlayerGate(track.gateBounds, x, y);
   if (zone < 0) {
     const previous = (state.expected + gateCount - 1) & (gateCount - 1);
     if (state.currentZone === state.expected) {

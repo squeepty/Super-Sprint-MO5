@@ -99,10 +99,15 @@ SelectedAiWaypointYPointer:
         fdb     0
 SelectedAiWaypointSpeedPointer:
         fdb     0
+        ifdef   CLASSIC_TRACKS
 SelectedPlayerGateXPointer:
         fdb     0
 SelectedPlayerGateYPointer:
         fdb     0
+        else
+SelectedPlayerGateBoundsPointer:
+        fdb     0
+        endc
 SelectedPlayerRecoveryXPointer:
         fdb     0
 SelectedPlayerRecoveryYPointer:
@@ -285,6 +290,12 @@ AiAbsX:
         fcb     0
 AiAbsY:
         fcb     0
+        ifndef  CLASSIC_TRACKS
+WideDronePaceTick:
+        fcb     0
+WideDroneSteerPhase:
+        rmb     CAR_COUNT
+        endc
 CollisionOther:
         fcb     0
 CollisionCurrentX:

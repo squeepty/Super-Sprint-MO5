@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
-import { decodeTrackRows } from "./track-rows.mjs";
+import { decodeTrackRows, readTrackData } from "./track-rows.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const dataSource = fs.readFileSync(path.join(projectRoot, "src/game/data.asm"), "utf8");
+const dataSource = readTrackData(projectRoot);
 const physicsSource = fs.readFileSync(path.join(projectRoot, "src/game/physics.asm"), "utf8");
 const constantsSource = fs.readFileSync(path.join(projectRoot, "src/constants.asm"), "utf8");
 
@@ -260,8 +260,11 @@ function run(initialFrameCounter) {
 
 function validateForcedCurbRecovery() {
   const car = makeCar(1);
-  car.x = 160 * 8;
-  car.y = 8 * 8;
+  const straightX = 96;
+  const edgeRow = trackRows.findIndex((row) => row[straightX >> 3] === "#");
+  if (edgeRow <= 0) throw new Error("Expected a north curb on the Monza straight");
+  car.x = straightX * 8;
+  car.y = edgeRow * 8 * 8;
   car.speed = 32;
   car.heading = 12;
 
